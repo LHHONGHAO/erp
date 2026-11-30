@@ -47,7 +47,7 @@
             v-for="tag in favSpecs"
             :key="tag.text"
             class="mgb-fav__tag"
-            :class="{ 'is-on': activeSpec === tag.text }"
+            :class="{ 'is-on': isSpecTagActive(tag.text) }"
             @click="scrollToSpec(tag)">{{ tag.text }}</div>
         </div>
       </div>
@@ -64,7 +64,7 @@
           :selectable="selectable"
           :show-print="showPrint"
           :show-price="showPrice"
-          :highlight-spec="specHighlight"
+          :highlight-spec="activeSpec"
           :swipe-edit="swipeEdit"
           :selected-keys="selectedKeys"
           :empty-text="emptyText"
@@ -183,10 +183,9 @@ export default {
       spyCategoryId: '',
       // 滚动联动高亮的左侧导航类目 id（空 = 停留在「最近常选」区）
       navSpyId: '',
-      // 当前视口顶部商品所属的规格值（最近常选区为空）：规格标签随滚动自动高亮浅蓝
+      // 当前视口顶部商品所属的规格值（最近常选区为空）：
+      // 规格标签随滚动自动高亮，商品流中该规格块的所有卡片同时给规格值加底色
       activeSpec: '',
-      // 点击常用规格后需要高亮底色的规格值：卡片内对应规格行加底色，直到切换类目/搜索
-      specHighlight: '',
       // 类目 id → 二级祖先节点映射：商品行 categoryId 可能是叶子类目，常用规格卡按二级类目取规格
       catParentMap: {},
       categoryTree: [],
@@ -235,7 +234,6 @@ export default {
       this.spyCategoryId = ''
       this.navSpyId = ''
       this.activeSpec = ''
-      this.specHighlight = ''
       if (!this.categoryLoaded) this.loadTreeData()
       // 先展示「全部商品」的常用规格，商品流加载后随滚动联动切换
       this.loadFavSpecs()
@@ -319,6 +317,11 @@ export default {
     isNavActive(cat) {
       return !!this.navSpyId && this.navSpyId === String(cat.id)
     },
+    /** 常用规格标签高亮：忽略空白与大小写差异，避免同一规格因格式不同不高亮 */
+    isSpecTagActive(tagText) {
+      if (!this.activeSpec) return false
+      return String(this.activeSpec).replace(/\s/g, '').toLowerCase() === String(tagText).replace(/\s/g, '').toLowerCase()
+    },
     /** 导航联动高亮后，让目标类目在导航栏内居中可见（导航栏自身滚动，不影响页面） */
     scrollNavIntoView() {
       var self = this
@@ -342,7 +345,6 @@ export default {
       this.spyCategoryId = ''
       this.navSpyId = ''
       this.activeSpec = ''
-      this.specHighlight = ''
       this.scrollNavIntoView()
       if (changed) this.loadFavSpecs()
     },
@@ -355,7 +357,6 @@ export default {
       if (!this.$refs.feed) return
       var self = this
       var id = String(cat.id)
-      this.specHighlight = ''
       return this.$refs.feed.scrollToItemResult(function(item) {
         return matchesCategory(item, id, self.catParentMap)
       }).then(function(result) {
@@ -390,7 +391,10 @@ export default {
         }
         return result
       }).then(function(result) {
-        if (self.active && result && result.status === 'found') self.specHighlight = text
+        if (self.active && result && result.status === 'found') {
+          // 定位完成后同步高亮该规格（侧边标签 + 商品流中该规格块的全部规格值底色）
+          self.activeSpec = text
+        }
         self.showNavigationResult(result, '暂无该规格商品')
       })
     },

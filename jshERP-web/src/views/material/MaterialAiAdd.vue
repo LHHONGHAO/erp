@@ -87,7 +87,7 @@
 
     <!-- 识别结果：复用商品表单的识别结果弹层，表单本体隐藏，仅用于承载识别流程与保存 -->
     <div v-if="recognizing" class="aip-hidden-form">
-      <material-modal ref="form" inline aiMode @ok="onSaved" @agg-close="closeResult" />
+      <material-modal ref="form" inline aiMode @ok="onSaved" @close="closeResult" />
     </div>
   </div>
 </template>
@@ -490,8 +490,8 @@
         this.recognizing = false
       },
       onSaved() {
-        // 保存成功：关闭识别结果弹层，并清空本页图片与类别
-        this.recognizing = false
+        // 保存成功：清空本页图片与类别；识别结果表单暂不销毁，
+        // 待期初库存/打印预览流程结束后由 MaterialModal 的 @close 事件关闭（closeResult）
         this.image = null
         this.pickedFrom = ''
         this.categoryId = undefined

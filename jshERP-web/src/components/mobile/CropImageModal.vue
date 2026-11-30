@@ -1,5 +1,5 @@
 <template>
-  <div v-if="visible" class="cim-mask">
+  <div v-show="visible" class="cim-mask">
     <div class="cim-panel">
       <div class="cim-head">
         <span class="cim-title">裁剪图片</span>
@@ -93,6 +93,15 @@
     },
     beforeDestroy() {
       this.release()
+      // 挂到 body 的浮层需手动移除
+      if (this.$el && this.$el.parentNode) this.$el.parentNode.removeChild(this.$el)
+    },
+    mounted() {
+      // 直接挂到 body：商品/规格弹层本身在滚动容器与层叠上下文内，
+      // 否则裁剪浮层会被裁剪或压到弹层下面（表现为选图后看不到裁剪框）
+      if (this.$el && this.$el.parentNode !== document.body) {
+        document.body.appendChild(this.$el)
+      }
     },
     methods: {
       init() {

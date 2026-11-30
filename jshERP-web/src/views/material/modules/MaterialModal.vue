@@ -716,9 +716,9 @@
                      inputmode="decimal" @input="onSheetPriceInput('marketPrice', $event)" />
           </label>
           <label class="sheet-price-field">
-            <span class="sheet-price-label">期初库存</span>
-            <a-input :value="sheetSelectedRow.stock" class="sheet-price-input" placeholder="0"
-                     inputmode="numeric" @input="onSheetPriceInput('stock', $event)" />
+            <span class="sheet-price-label">最低价</span>
+            <a-input :value="sheetSelectedRow.lowDecimal" class="sheet-price-input" placeholder="0.00"
+                     inputmode="decimal" @input="onSheetPriceInput('lowDecimal', $event)" />
           </label>
           <label class="sheet-price-field">
             <span class="sheet-price-label">最低库存预警</span>
@@ -731,16 +731,10 @@
                      inputmode="numeric" @input="onSheetPriceInput('highSafeStock', $event)" />
           </label>
           <label class="sheet-price-field">
-            <span class="sheet-price-label">仓库</span>
-            <a-select :value="sheetSelectedRow.depotId" class="sheet-price-input" placeholder="请选择仓库"
-                      :options="depotOptions" allowClear showSearch optionFilterProp="children"
-                      :disabled="!sheetStockPositive" @change="setSheetPriceField('depotId', $event)" />
-          </label>
-          <label class="sheet-price-field">
-            <span class="sheet-price-label">门店</span>
-            <a-select :value="sheetSelectedRow.store" class="sheet-price-input" placeholder="请选择门店"
-                      :options="storeOptions" allowClear showSearch optionFilterProp="children"
-                      :disabled="!sheetStockPositive" @change="setSheetPriceField('store', $event)" />
+            <span class="sheet-price-label">供应商</span>
+            <a-select :value="sheetSelectedRow.supplierId" class="sheet-price-input" placeholder="请选择供应商"
+                      :options="supplierOptions" allowClear showSearch optionFilterProp="children"
+                      @change="setSheetPriceField('supplierId', $event)" />
           </label>
         </div>
         <div v-else class="sheet-choice-empty">{{ sheetComboRows.length ? '请选择商品卡片' : '暂无 SKU，请先设置规格' }}</div>
@@ -755,18 +749,83 @@
       </div>
       </div>
     </a-modal>
-    <!-- 识别结果页：规格值图片选择（直接打开相册） -->
+    <!-- 期初库存：门店/仓库/录入人/日期自动带入，按已选 SKU 逐项填数量 -->
+    <a-modal
+      :visible="openingStockVisible"
+      title="期初库存"
+      :zIndex="1200"
+      :width="isMobileView ? '92%' : 460"
+      :footer="null"
+      class="opening-stock-modal"
+      @cancel="cancelOpeningStock">
+      <div class="os-form">
+        <div class="os-field">
+          <span class="os-label">门店</span>
+          <a-select class="os-control" mode="combobox" :value="openingStockForm.store" :options="storeOptions"
+                    placeholder="请选择或输入门店" @change="openingStockForm.store = $event" />
+        </div>
+        <div class="os-field">
+          <span class="os-label">仓库</span>
+          <a-select class="os-control" :value="openingStockForm.depotId" :options="depotOptions"
+                    placeholder="请选择仓库" @change="openingStockForm.depotId = $event" />
+        </div>
+        <div class="os-field">
+          <span class="os-label">录入人</span>
+          <a-input class="os-control" v-model="openingStockForm.entryUser" placeholder="请输入录入人" />
+        </div>
+        <div class="os-field">
+          <span class="os-label">日期</span>
+          <a-input class="os-control" v-model="openingStockForm.dateText" placeholder="请输入日期" />
+        </div>
+        <div class="os-skus">
+          <div class="os-skus-head">
+            <span class="os-skus-title">已选规格商品</span>
+            <span class="os-skus-count">{{ openingStockItems.length }} 个 SKU</span>
+          </div>
+          <div v-for="(item, index) in openingStockItems" :key="'opening-stock-' + index" class="os-sku">
+            <span class="os-sku-name">{{ item.spec }}</span>
+            <a-input class="os-qty" :value="item.qty" inputmode="numeric" placeholder="请输入"
+                     @input="onOpeningStockQtyInput(item, $event)" />
+            <span class="os-unit">{{ item.unit || '件' }}</span>
+          </div>
+          <div v-if="!openingStockItems.length" class="os-empty">请先在已设置规格商品中点选商品卡片</div>
+        </div>
+        <div class="os-actions">
+          <a-button @click="cancelOpeningStock">取消</a-button>
+          <a-button type="primary" @click="confirmOpeningStock">确定</a-button>
+        </div>
+      </div>
+    </a-modal>
+    <!-- 期初库存：确定后进入标签打印预览（按所选类型加载模板，按 SKU 输出单页标签流） -->
+    <opening-stock-label-preview
+      :visible="openingStockPreviewVisible"
+      :material="model"
+      :items="openingStockPreviewItems"
+      :store="openingStockForm.store"
+      :depot="openingStockDepotName"
+      :entry-user="openingStockForm.entryUser"
+      :date-text="openingStockForm.dateText"
+      @close="closeOpeningStockPreview" />
     <input ref="aggSpecImageInput" type="file" accept="image/*" class="agg-spec-image-input" @change="onAggSpecImageChange" />
+    <!-- 规格图片上传前裁剪：1:1，拖动/缩放确定区域后压缩上传 -->
+    <crop-image-modal
+      :visible="specCropVisible"
+      :file="specCropFile"
+      @confirm="onSpecCropConfirm"
+      @cancel="onSpecCropCancel"
+      @error="onSpecCropError" />
   </component>
 </template>
 <script>
   import pick from 'lodash.pick'
   import BatchSetPriceModal from './BatchSetPriceModal'
   import OcrRecognizeModal from './OcrRecognizeModal'
+  import OpeningStockLabelPreview from './OpeningStockLabelPreview'
   import JEditableTable from '@/components/jeecg/JEditableTable'
   import MobileProductCard from '@/components/mobile/MobileProductCard'
+  import CropImageModal from '@/components/mobile/CropImageModal'
   import { FormTypes, getRefPromise, VALIDATE_NO_PASSED, validateFormAndTables } from '@/utils/JEditableTableUtil'
-  import { changeNameToPinYin, checkMaterial, checkMaterialCode, checkSkuBarCodes, getMaterialAttributeNameList, getMaterialCategorySpecValues, deleteMaterialCategorySpecValue, getMaxBarCode, queryMaterialCategoryTreeList, getDepotList } from '@/api/api'
+  import { changeNameToPinYin, checkMaterial, checkMaterialCode, checkSkuBarCodes, getMaterialAttributeNameList, getMaterialCategorySpecValues, deleteMaterialCategorySpecValue, getMaxBarCode, queryMaterialCategoryTreeList, getDepotList, findBySelectSup } from '@/api/api'
   import { autoJumpNextInput, handleIntroJs, removeByVal, addBigNumbers } from '@/utils/util'
   import { getAction, httpAction, postAction } from '@/api/manage'
   import JImageUpload from '@/components/jeecg/JImageUpload'
@@ -791,11 +850,13 @@
     components: {
       BatchSetPriceModal,
       OcrRecognizeModal,
+      OpeningStockLabelPreview,
       JImageUpload,
       JDate,
       JModal,
       JEditableTable,
       MobileProductCard,
+      CropImageModal,
       VNodes: {
         functional: true,
         render: (h, ctx) => ctx.props.vnodes,
@@ -842,6 +903,11 @@
         pendingAggImageDim: null,
         // 价格弹层规格设置中正在添加图片的规格值
         pendingSheetSpecImage: null,
+        // 规格图片裁剪弹层
+        specCropVisible: false,
+        specCropFile: null,
+        // 裁剪确认后要回填的目标（规格维度或价格弹层规格值）
+        specCropTarget: null,
         // 识别结果是否已写入规格，避免价格弹层里的改写被识别原值覆盖
         aggSpecApplied: false,
         specAggregateLoading: false,
@@ -908,6 +974,20 @@
         draftRestored: false,
         // 门店下拉选项：门店主数据暂未接入，先保留空选项（允许为空）
         storeOptions: [],
+        // 供应商下拉选项（价格填写框使用）
+        supplierOptions: [],
+        // 期初库存弹层：门店/仓库/录入人/日期自动带入，已选规格商品逐项填数量
+        openingStockVisible: false,
+        openingStockPreviewVisible: false,
+        openingStockItems: [],
+        openingStockPreviewItems: [],
+        openingStockForm: { store: '', depotId: undefined, entryUser: '', dateText: '' },
+        // 价格填写进度快照：只有打开价格页、点击批量设置后才重新统计
+        priceFillSnapshot: { filled: 0, total: 0, percent: 0 },
+        // 保存后先展示标签预览，关闭预览再关闭商品弹层
+        openingStockPreviewPending: false,
+        // 保存商品数据之后待弹出期初库存（两步保存）
+        openingStockAfterSave: false,
         depotList: [],
         selectedSpecFilter: -1,
         batchSpecFilters: {},
@@ -1168,19 +1248,9 @@
       priceFillProgress() {
         return this.priceFillStat.percent
       },
-      /** 价格填写进度：进货价与零售价都已填写的 SKU 数 / 应填写 SKU 总数 */
+      /** 价格填写进度：仅在打开价格页、点击批量设置后重新统计，输入过程中不实时变化 */
       priceFillStat() {
-        let rows = this.meTable.dataSource || []
-        let filled = 0
-        for (let i = 0; i < rows.length; i++) {
-          if (rows[i] && this.isSheetPriceFilled(rows[i])) filled++
-        }
-        let total = rows.length
-        return {
-          filled: filled,
-          total: total,
-          percent: total ? Math.round(filled / total * 100) : 0
-        }
+        return this.priceFillSnapshot
       },
       selectedFilterCount() {
         let total = 0
@@ -1211,6 +1281,12 @@
         }
         return opts
       },
+      // 期初库存：仓库显示名（打印标签用）
+      openingStockDepotName() {
+        let id = String(this.openingStockForm.depotId || '')
+        let option = this.depotOptions.find(item => String(item.value) === id)
+        return option ? option.label : ''
+      },
       // 批量设置行：期初库存大于 0 时，仓库/门店才可选择
       batchStockPositive() {
         if (this.batchStock === '' || this.batchStock === null || this.batchStock === undefined) return false
@@ -1237,13 +1313,40 @@
       sheetSelectedRow() {
         return this.sheetSelectedRows[0] || null
       },
-      sheetStockPositive() {
-        let row = this.sheetSelectedRow
-        return !!(row && row.stock && Number(row.stock) > 0)
-      },
       // 已设置规格商品：展示该商品全部 SKU 卡片
+      // 排序按规格（尺寸）归类：同一尺寸的规格值聚在一起，组内保持原有顺序
       sheetComboRows() {
-        return this.meTable.dataSource || []
+        let rows = this.meTable.dataSource || []
+        if (rows.length < 2) return rows
+        let sizeIndex = -1
+        this.specModules.forEach((module, index) => {
+          if (sizeIndex !== -1) return
+          let name = String(module.name || '')
+          if (/规格|尺寸|size/i.test(name)) sizeIndex = index
+        })
+        if (sizeIndex === -1) {
+          // 没有明确命名的规格模块时，优先取带子规格（如 被套/床单/枕套）的复合模块，否则取最后一个
+          let compositeIndex = -1
+          this.specModules.forEach((module, index) => {
+            if ((module.childNames || []).length) compositeIndex = index
+          })
+          sizeIndex = compositeIndex !== -1 ? compositeIndex : this.specModules.length - 1
+        }
+        if (sizeIndex < 0) return rows
+        let groupRank = {}
+        let groupCount = 0
+        let keyed = rows.map((row, index) => {
+          let text = String(row['skuField' + (sizeIndex + 1)] || '')
+          // 复合规格值形如 200x230cm/260x270cm/48x74cm，取首段作为尺寸归组依据
+          let key = text.split('/')[0].trim()
+          if (groupRank[key] === undefined) groupRank[key] = groupCount++
+          return { row: row, index: index, rank: groupRank[key] }
+        })
+        keyed.sort(function(a, b) {
+          if (a.rank !== b.rank) return a.rank - b.rank
+          return a.index - b.index
+        })
+        return keyed.map(function(item) { return item.row })
       },
       // 手机端价格页顶部：以商品卡片展示该商品已设置的全部规格信息
       skuSummaryCards() {
@@ -1300,6 +1403,7 @@
     created () {
       this.loadBasePropertyConfig()
       this.loadDepotOptions()
+      this.loadSupplierOptions()
       let realScreenWidth = window.screen.width
       this.width = realScreenWidth<1500?'1200px':'1400px'
     },
@@ -2011,6 +2115,10 @@
             if ((meList[i].depotId === undefined || meList[i].depotId === null || meList[i].depotId === '') && dsRow.depotId !== undefined) {
               meList[i].depotId = dsRow.depotId
             }
+            // 兜底：最低价不是表格列，价格填写框写入的值需从 dataSource 补齐
+            if ((meList[i].lowDecimal === undefined || meList[i].lowDecimal === null || meList[i].lowDecimal === '') && dsRow.lowDecimal !== undefined) {
+              meList[i].lowDecimal = dsRow.lowDecimal
+            }
           }
         }
         // 库存和仓库保留在各自 SKU 明细中，由后端按 SKU 码写入库存表，避免不同 SKU 汇总丢失关联。
@@ -2235,7 +2343,18 @@
                   that.priceSheetVisible = false
                   that.specAggregateVisible = false
                   that.$emit('ok');
-                  that.close();
+                  if (that.openingStockAfterSave) {
+                    // 第一步：商品数据已保存，取回新商品id后弹出期初库存设置
+                    that.openingStockAfterSave = false
+                    if (res.data && res.data.materialId) that.model.id = res.data.materialId
+                    that.openOpeningStockForSave()
+                  } else if (that.openingStockPreviewItems.length) {
+                    // 保存成功后展示标签打印预览，关闭预览再退出商品弹层
+                    that.openingStockPreviewPending = true
+                    that.openingStockPreviewVisible = true
+                  } else {
+                    that.close();
+                  }
                 }else{
                   // res.data 可能是字符串或对象，兼容多种后端错误返回结构
                   let errMsg = '保存失败'
@@ -2251,12 +2370,14 @@
                   that.$message.warning(errMsg);
                   that.confirmLoading = false
                   that.aggSaving = false
+                  that.openingStockAfterSave = false
                   that.showAggSaveHint(errMsg, true)
                 }
               }).catch((err) => {
                 // 网络错误、会话过期等（axios 拦截器已弹提示）
                 that.confirmLoading = false
                 that.aggSaving = false
+                that.openingStockAfterSave = false
                 that.showAggSaveHint('保存失败，请检查网络后重试', true)
                 console.error('保存商品失败:', err)
               }).finally(() => {
@@ -2276,12 +2397,14 @@
             }
             this.$message.error(msg + '，请重试')
             this.aggSaving = false
+            this.openingStockAfterSave = false
             this.showAggSaveHint(msg + '，请重试', true)
           }
         }).catch((err) => {
           console.error('商品重复校验请求失败:', err)
           this.$message.error('商品校验失败，请检查网络或重新登录后重试')
           this.aggSaving = false
+          this.openingStockAfterSave = false
           this.showAggSaveHint('商品校验失败，请检查网络或重新登录后重试', true)
         })
       },
@@ -3301,14 +3424,28 @@
         let rows = this.meTable.dataSource || []
         let missing = rows.filter(row => !this.isSheetPriceFilled(row))
         if (missing.length) {
+          // 未 100% 填写：弹出「填写未完成」，返回留在填写页，退出关闭填写页
           if (this.sheetActiveRows.indexOf(missing[0]) === -1) {
             this.sheetActiveRows = [missing[0]]
           }
           let names = missing.slice(0, 2).map(row => this.shortSkuText(row)).join('、')
-          this.$message.warning('进货价、零售价为必填：' + names + (missing.length > 2 ? ' 等' : '') + ' 共 ' + missing.length + ' 个 SKU 未填写')
+          this.$confirm({
+            title: '填写未完成',
+            content: '进货价、零售价为必填：' + names + (missing.length > 2 ? ' 等' : '') + ' 共 ' + missing.length + ' 个 SKU 未填写，是否退出填写页面？',
+            okText: '退出',
+            cancelText: '返回',
+            // 价格弹层 zIndex 为 1160，确认框须高于弹层否则会被遮挡（表现为点保存没反应）
+            zIndex: 1200,
+            onOk: () => {
+              this.closePriceSheet()
+            }
+          })
           return
         }
-        this.persistSpecAggregate()
+        // 先收起价格填写页并保存商品数据，保存成功后再弹出期初库存设置
+        if (!this.directPriceEdit) this.priceSheetVisible = false
+        this.openingStockAfterSave = true
+        this.$nextTick(() => this.persistSpecAggregate())
       },
       persistSpecAggregate() {
         if (this.confirmLoading || this.aggSaving) return
@@ -3323,6 +3460,7 @@
             }
             // 校验未通过时收起价格弹层，在识别结果页定位并聚焦缺失的必填项
             this.aggSaving = false
+            this.openingStockAfterSave = false
             // 直接编辑模式没有编辑表单可回退，保持在价格页，仅提示
             if (this.directPriceEdit) return
             this.priceSheetVisible = false
@@ -3363,6 +3501,21 @@
         this.sheetBatchRows = []
         let rows = this.meTable.dataSource || []
         this.sheetActiveRows = rows.length ? [rows[0]] : []
+        this.refreshPriceFillStat()
+      },
+      /** 重新统计价格填写进度（打开价格页、点击批量设置时调用） */
+      refreshPriceFillStat() {
+        let rows = this.meTable.dataSource || []
+        let filled = 0
+        for (let i = 0; i < rows.length; i++) {
+          if (rows[i] && this.isSheetPriceFilled(rows[i])) filled++
+        }
+        let total = rows.length
+        this.priceFillSnapshot = {
+          filled: filled,
+          total: total,
+          percent: total ? Math.round(filled / total * 100) : 0
+        }
       },
       /** 常用规格值默认关闭，仅显式开启后展示卡片 */
       isSheetCommonOff(mIndex) {
@@ -3435,7 +3588,7 @@
           return
         }
         let source = rows[0]
-        let fields = ['purchaseDecimal', 'commodityDecimal', 'marketPrice', 'stock', 'lowSafeStock', 'highSafeStock', 'depotId', 'store']
+        let fields = ['purchaseDecimal', 'commodityDecimal', 'marketPrice', 'lowDecimal', 'stock', 'lowSafeStock', 'highSafeStock', 'supplierId']
         let hasValue = false
         for (let i = 0; i < fields.length; i++) {
           let value = source[fields[i]]
@@ -3451,12 +3604,107 @@
         // 批量写入完成后解除选中，卡片保留浅红标记，进度条按新填写情况刷新
         this.sheetActiveRows = []
         this.syncSheetSkuRows()
+        // 批量设置后按最新填写情况刷新进度条
+        this.refreshPriceFillStat()
         this.$message.success('已批量设置 ' + rows.length + ' 个 SKU')
+      },
+      /** 打开期初库存弹层：门店/仓库/录入人/日期按登录信息与现有主数据带入 */
+      openOpeningStockForSave() {
+        let rows = this.meTable.dataSource || []
+        if (!rows.length) {
+          this.$message.warning('暂无 SKU，请先设置规格')
+          return
+        }
+        let userInfo = this.$store.getters.userInfo || {}
+        let now = new Date()
+        let pad = n => (n < 10 ? '0' + n : '' + n)
+        // 优先沿用识别页/填写页已写入的门店、仓库
+        let rowStore = ''
+        let rowDepotId
+        for (let i = 0; i < rows.length; i++) {
+          if (!rowStore && rows[i].store) rowStore = rows[i].store
+          if (!rowDepotId && rows[i].depotId) rowDepotId = rows[i].depotId
+        }
+        this.openingStockForm = {
+          store: rowStore || (this.storeOptions.length ? this.storeOptions[0].value : ''),
+          depotId: rowDepotId || (this.depotOptions.length ? this.depotOptions[0].value : undefined),
+          entryUser: userInfo.realname || userInfo.username || '',
+          dateText: now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes())
+        }
+        this.openingStockItems = rows.map(row => ({
+          row: row,
+          spec: this.shortSkuText(row),
+          unit: row.commodityUnit || row.unit || '件',
+          qty: row.stock === undefined || row.stock === null ? '' : String(row.stock)
+        }))
+        this.openingStockVisible = true
+      },
+      /** 期初库存数量：只允许整数 */
+      onOpeningStockQtyInput(item, event) {
+        let target = event && event.target
+        let value = target ? String(target.value || '').replace(/\D/g, '') : ''
+        item.qty = value
+        if (target && target.value !== value) target.value = value
+      },
+      /** 确定：写入期初库存后按更新接口保存，成功后展示标签打印预览 */
+      confirmOpeningStock() {
+        if (!this.openingStockForm.depotId) {
+          this.$message.warning('请选择仓库')
+          return
+        }
+        let filled = this.openingStockItems.filter(item => item.qty !== '' && Number(item.qty) > 0)
+        if (!filled.length) {
+          this.$message.warning('请至少填写一个规格的数量')
+          return
+        }
+        // 商品数据已在弹层前保存；未定位到商品 id 时无法再更新库存，避免重复新增
+        if (!this.model.id) {
+          this.$message.warning('未定位到刚保存的商品，请重新打开编辑后再设置期初库存')
+          this.openingStockVisible = false
+          this.close()
+          return
+        }
+        filled.forEach(item => {
+          this.$set(item.row, 'stock', item.qty)
+          // 期初库存按仓库写入，保存时后端按 SKU 行上的仓库落库存
+          this.$set(item.row, 'depotId', this.openingStockForm.depotId)
+          this.$set(item.row, 'store', this.openingStockForm.store)
+        })
+        this.syncSheetSkuRows()
+        this.openingStockPreviewItems = filled.map(item => ({
+          skuRow: item.row,
+          qty: Number(item.qty),
+          spec: item.spec,
+          unit: item.unit
+        }))
+        this.openingStockVisible = false
+        // 确定后立即弹出标签打印预览，保存继续执行，关闭预览即退出商品弹层
+        this.openingStockPreviewVisible = true
+        this.openingStockPreviewPending = true
+        this.persistSpecAggregate()
+      },
+      /** 取消期初库存：商品数据已保存，不设置期初库存，直接关闭页面 */
+      cancelOpeningStock() {
+        this.openingStockVisible = false
+        this.openingStockItems = []
+        this.openingStockPreviewItems = []
+        this.openingStockPreviewVisible = false
+        this.openingStockPreviewPending = false
+        this.close()
+      },
+      /** 关闭标签预览：若是保存后弹出的预览，一并关闭商品弹层 */
+      closeOpeningStockPreview() {
+        this.openingStockPreviewVisible = false
+        if (this.openingStockPreviewPending) {
+          this.openingStockPreviewPending = false
+          this.openingStockPreviewItems = []
+          this.close()
+        }
       },
       /** SKU 行价格类字段快照，用于重新同步规格后恢复已填写内容 */
       pickRowPriceFields(row) {
         let snapshot = {}
-        ;['purchaseDecimal', 'commodityDecimal', 'wholesaleDecimal', 'marketPrice', 'lowSafeStock', 'highSafeStock', 'barCode', 'skuCode'].forEach(field => {
+        ;['purchaseDecimal', 'commodityDecimal', 'wholesaleDecimal', 'marketPrice', 'lowDecimal', 'lowSafeStock', 'highSafeStock', 'supplierId', 'barCode', 'skuCode'].forEach(field => {
           if (row[field] !== undefined) snapshot[field] = row[field]
         })
         return snapshot
@@ -3533,7 +3781,7 @@
           if (input) input.click()
         })
       },
-      /** 相册选择图片后上传并回填规格值图片 */
+      /** 相册选择图片后先打开裁剪弹层，确认后再上传回填 */
       onAggSpecImageChange(e) {
         const files = (e && e.target && e.target.files) || []
         const file = files[0]
@@ -3543,6 +3791,33 @@
         this.pendingSheetSpecImage = null
         if (e && e.target) e.target.value = ''
         if (!file || (!dim && !sheetTarget)) return
+        this.specCropTarget = sheetTarget ? { sheetTarget: sheetTarget } : { dim: dim }
+        this.specCropFile = file
+        this.specCropVisible = true
+      },
+      onSpecCropConfirm(file) {
+        const target = this.specCropTarget
+        this.specCropVisible = false
+        this.specCropFile = null
+        this.specCropTarget = null
+        if (!file || !target) return
+        this.uploadSpecImage(file, target)
+      },
+      onSpecCropCancel() {
+        this.specCropVisible = false
+        this.specCropFile = null
+        this.specCropTarget = null
+      },
+      onSpecCropError() {
+        this.specCropVisible = false
+        this.specCropFile = null
+        this.specCropTarget = null
+        this.$message.error('图片裁剪失败，请重试')
+      },
+      /** 上传裁剪后的规格图片并回填 */
+      uploadSpecImage(file, target) {
+        const dim = target.dim
+        const sheetTarget = target.sheetTarget
         // 上传前统一压缩到 500KB 以下
         compressImageFile(file).then(compressed => {
           const formData = new FormData()
@@ -4301,6 +4576,14 @@
               }
             }
           }
+        })
+      },
+      /** 价格填写框供应商选项：接口直接返回 { id, supplier } 数组 */
+      loadSupplierOptions() {
+        let that = this
+        findBySelectSup({ limit: 1 }).then(function(res) {
+          if (!Array.isArray(res)) return
+          that.supplierOptions = res.map(item => ({ value: String(item.id), label: item.supplier }))
         })
       },
       loadBasePropertyConfig() {
@@ -5710,6 +5993,87 @@
   font-weight: 600;
   line-height: 24px;
   color: #1f2023;
+}
+/* 期初库存弹层 */
+.opening-stock-modal .ant-modal-body {
+  padding: 8px 4px 0;
+}
+.os-field {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  border-bottom: 1px solid #f0f0f0;
+  gap: 8px;
+}
+.os-label {
+  width: 56px;
+  flex: none;
+  font-size: 12px;
+  color: #8a8f99;
+}
+.os-control {
+  flex: 1;
+  min-width: 0;
+}
+.os-skus {
+  padding-top: 12px;
+}
+.os-skus-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.os-skus-title {
+  font-size: 12px;
+  color: #8a8f99;
+}
+.os-skus-count {
+  font-size: 12px;
+  font-weight: 500;
+  color: #1f2023;
+}
+.os-sku {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid #eef0f3;
+  border-radius: 8px;
+}
+.os-sku + .os-sku {
+  margin-top: 8px;
+}
+.os-sku-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  color: #1f2023;
+  word-break: break-all;
+}
+.os-qty {
+  width: 76px;
+  flex: none;
+  text-align: right;
+}
+.os-unit {
+  flex: none;
+  font-size: 12px;
+  color: #8a8f99;
+}
+.os-empty {
+  padding: 12px 0;
+  text-align: center;
+  font-size: 12px;
+  color: #8a8f99;
+}
+.os-actions {
+  display: flex;
+  gap: 12px;
+  padding: 16px 0 8px;
+}
+.os-actions .ant-btn {
+  flex: 1;
 }
 /* 价格填写框底部：左侧进度条，右侧批量设置按钮 */
 .price-fill-foot {

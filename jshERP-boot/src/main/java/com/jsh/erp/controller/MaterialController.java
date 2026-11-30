@@ -206,6 +206,10 @@ public class MaterialController extends BaseController {
     public String addResource(@RequestBody JSONObject obj, HttpServletRequest request)throws Exception {
         Map<String, Object> objectMap = new HashMap<>();
         int insert = materialService.insertMaterial(obj, request);
+        if (insert > 0 && obj.get("materialId") != null) {
+            // 新增成功时返回新商品id，供前端继续保存期初库存
+            objectMap.put("materialId", obj.get("materialId"));
+        }
         return returnStr(objectMap, insert);
     }
 

@@ -368,9 +368,25 @@ export default {
         if (token !== self._navSeq) return { status: 'cancelled' }
         const cell = findCell()
         if (cell) {
-          const el = self.$refs.scroller
-          if (el) el.scrollTop = cell.top
-          return { status: 'found' }
+          // 新加载页刚并入时容器高度样式尚未生效，直接写 scrollTop 会被旧高度截断，
+          // 表现为「锚点落到列表末尾」。先强制重新排布，等 DOM 高度更新后再定位并校验落点。
+          return new Promise(function(resolve) {
+            self.measure()
+            self.$nextTick(function() {
+              const el = self.$refs.scroller
+              if (!el) return resolve({ status: 'found' })
+              el.scrollTop = cell.top
+              if (Math.abs(el.scrollTop - cell.top) > 2) {
+                // 仍被截断：等下一帧再写一次（此时 totalHeight 已生效）
+                self.$nextTick(function() {
+                  el.scrollTop = cell.top
+                  resolve({ status: 'found' })
+                })
+                return
+              }
+              resolve({ status: 'found' })
+            })
+          })
         }
         if (failed) return { status: 'failed' }
         // 有在途请求先等它结束，避免并发翻页、也避免读到尚未排布的半成品

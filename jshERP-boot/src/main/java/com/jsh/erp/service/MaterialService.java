@@ -281,6 +281,8 @@ public class MaterialService {
         try{
             materialMapperEx.insertSelectiveEx(m);
             Long mId = m.getId();
+            // 回传新商品id：前端保存商品后紧接着保存期初库存时需按该id走更新接口
+            obj.put("materialId", mId);
             // 保存商品规格模板（定义该商品使用哪些规格属性）
             JSONArray specModules = obj.getJSONArray("specModules");
             materialSpecTemplateService.saveSpecTemplate(mId, specModules);

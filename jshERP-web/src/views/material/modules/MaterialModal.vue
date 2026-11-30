@@ -988,6 +988,8 @@
         openingStockPreviewPending: false,
         // 保存商品数据之后待弹出期初库存（两步保存）
         openingStockAfterSave: false,
+        // 价格页未填全时选择「退出」：保存商品与 SKU 后直接关闭返回 AI 添加页
+        aggExitAfterSave: false,
         depotList: [],
         selectedSpecFilter: -1,
         batchSpecFilters: {},
@@ -2343,7 +2345,14 @@
                   that.priceSheetVisible = false
                   that.specAggregateVisible = false
                   that.$emit('ok');
-                  if (that.openingStockAfterSave) {
+                  if (that.aggExitAfterSave) {
+                    // 价格未填全时选择退出：商品与 SKU 已保存，清空识别数据并直接返回 AI 添加页
+                    that.aggExitAfterSave = false
+                    that.openingStockAfterSave = false
+                    that.priceSheetVisible = false
+                    that.specAggregateVisible = false
+                    that.close()
+                  } else if (that.openingStockAfterSave) {
                     // 第一步：商品数据已保存，取回新商品id后弹出期初库存设置
                     that.openingStockAfterSave = false
                     if (res.data && res.data.materialId) that.model.id = res.data.materialId
@@ -2371,6 +2380,7 @@
                   that.confirmLoading = false
                   that.aggSaving = false
                   that.openingStockAfterSave = false
+                  that.aggExitAfterSave = false
                   that.showAggSaveHint(errMsg, true)
                 }
               }).catch((err) => {
@@ -2378,6 +2388,7 @@
                 that.confirmLoading = false
                 that.aggSaving = false
                 that.openingStockAfterSave = false
+                that.aggExitAfterSave = false
                 that.showAggSaveHint('保存失败，请检查网络后重试', true)
                 console.error('保存商品失败:', err)
               }).finally(() => {
@@ -2398,6 +2409,7 @@
             this.$message.error(msg + '，请重试')
             this.aggSaving = false
             this.openingStockAfterSave = false
+            this.aggExitAfterSave = false
             this.showAggSaveHint(msg + '，请重试', true)
           }
         }).catch((err) => {
@@ -2405,6 +2417,7 @@
           this.$message.error('商品校验失败，请检查网络或重新登录后重试')
           this.aggSaving = false
           this.openingStockAfterSave = false
+          this.aggExitAfterSave = false
           this.showAggSaveHint('商品校验失败，请检查网络或重新登录后重试', true)
         })
       },
@@ -2436,10 +2449,16 @@
       applyPresetCategory(categoryId, unit) {
         if (!categoryId) return
         this.presetCategoryId = categoryId
+        // 同步写入 model：表单字段后续被重置时仍可用它兜底恢复类别
+        this.model.categoryId = categoryId
         if (unit !== undefined && unit !== null) {
           this.presetCategoryUnit = String(unit).trim()
         }
         this.tryApplyPresetCategory()
+      },
+      /** 类别兜底：表单 > model > 待应用类别，避免 AI 添加流程偶发「类别未设置」 */
+      resolveAggCategoryId() {
+        return this.form.getFieldValue('categoryId') || this.model.categoryId || this.presetCategoryId || ''
       },
       tryApplyPresetCategory() {
         if (!this.presetCategoryId) return
@@ -2448,6 +2467,7 @@
         this.presetCategoryId = null
         this.$nextTick(() => {
           this.form.setFieldsValue({ categoryId: categoryId })
+          this.model.categoryId = categoryId
           this.handleCategoryChange(categoryId)
           this.applyPresetUnitFallback()
         })
@@ -2726,7 +2746,7 @@
           this.$message.warning('未识别到图片文字，请重新拍照或选择图片')
           return
         }
-        let categoryId = this.form.getFieldValue('categoryId') || this.model.categoryId
+        let categoryId = this.resolveAggCategoryId()
         // 维度配置来自类别规格：名称、属性ID、子规格名、类别已配置的规格值
         let dimensions = this.specModules.map((module, mIndex) => {
           let attrItem = this.materialAttributeList.find(a => a.name === module.name)
@@ -3216,7 +3236,7 @@
           }
         })
         this.aggFieldErrors = errors
-        let categoryId = this.form.getFieldValue('categoryId')
+        let categoryId = this.resolveAggCategoryId()
         if (categoryId === undefined || categoryId === null || categoryId === '') {
           this.showAggSaveHint('请先选择商品类别', true)
           return
@@ -3363,6 +3383,12 @@
       /** 底栏「商品保存」：把识别结果写入规格并生成 SKU，校验必填项后打开价格设置 */
       saveSpecAggregate() {
         if (this.confirmLoading || this.aggSaving) return
+        // 类别兜底：AI 添加页已选类别，这里确保表单字段有值，避免误报「类别未设置」
+        const presetCategoryId = this.resolveAggCategoryId()
+        if (presetCategoryId && !this.form.getFieldValue('categoryId')) {
+          this.model.categoryId = presetCategoryId
+          this.form.setFieldsValue({ categoryId: presetCategoryId })
+        }
         if (this.specAggregateLoading) {
           this.showAggSaveHint('识别结果加载中，请稍候…', false)
           return
@@ -3437,6 +3463,14 @@
             // 价格弹层 zIndex 为 1160，确认框须高于弹层否则会被遮挡（表现为点保存没反应）
             zIndex: 1200,
             onOk: () => {
+              // 手机端 AI 添加：选择退出时先保存商品与 SKU，再清空识别数据返回 AI 添加页
+              if (this.isInlineMobile) {
+                this.aggExitAfterSave = true
+                this.openingStockAfterSave = false
+                this.priceSheetVisible = false
+                this.$nextTick(() => this.persistSpecAggregate())
+                return
+              }
               this.closePriceSheet()
             }
           })
@@ -3445,6 +3479,7 @@
         // 先收起价格填写页并保存商品数据，保存成功后再弹出期初库存设置
         if (!this.directPriceEdit) this.priceSheetVisible = false
         this.openingStockAfterSave = true
+        this.aggExitAfterSave = false
         this.$nextTick(() => this.persistSpecAggregate())
       },
       persistSpecAggregate() {
@@ -3461,6 +3496,7 @@
             // 校验未通过时收起价格弹层，在识别结果页定位并聚焦缺失的必填项
             this.aggSaving = false
             this.openingStockAfterSave = false
+            this.aggExitAfterSave = false
             // 直接编辑模式没有编辑表单可回退，保持在价格页，仅提示
             if (this.directPriceEdit) return
             this.priceSheetVisible = false
@@ -5918,6 +5954,12 @@
 /* 禁止弹层外层滚动：iOS 聚焦输入框时不会把顶栏/底栏滚出可视区 */
 .mm-sheet-modal.agg-sheet-modal {
   overflow: hidden !important;
+}
+/* 手机端：识别弹层输入框字号不小于 16px，避免 iOS 聚焦自动放大页面，
+   导致键盘上方输入弹层与键盘顶边出现较大间距 */
+.mm-sheet-modal.agg-sheet-modal .ant-modal-body input,
+.mm-sheet-modal.agg-sheet-modal .ant-modal-body textarea {
+  font-size: 16px !important;
 }
 /* 手机端：识别内容卡片上沿圆角，底部与弹层底部齐平 */
 .mm-sheet-modal.agg-sheet-modal .agg-sheet-card {

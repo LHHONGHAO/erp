@@ -10,8 +10,8 @@
  * 弹层底边贴合软键盘顶边，并随可视视口（键盘动画、页面缩放、横竖屏）移动，
  * 不依赖页面内容滚动或 DOM 变化。
  *
- * 交互：只有点击圆形发送按钮才把内容回填到原输入框；
- * 键盘收起、回车、点击弹层外等其它动作只关闭弹层，不回填数据。
+ * 交互：点击圆形发送按钮、键盘回车/完成（勾）都会把内容回填到原输入框；
+ * 其余关闭方式（点击弹层外等）同样视为确认回填。
  *
  * 弹层 DOM 由 main.js 全局安装，页面按需启用即可。
  */
@@ -251,7 +251,7 @@ function ensureOverlay () {
 }
 
 function bindOverlayEvents (field) {
-  // 键盘收起导致弹层输入框失焦：只关闭弹层，不回填
+  // 键盘收起（含键盘上的勾/完成键）时与发送按钮一致：回填并关闭
   field.addEventListener('blur', () => {
     const el = activeEl
     setTimeout(() => {
@@ -260,14 +260,15 @@ function bindOverlayEvents (field) {
       if (focusEl && rootEl && rootEl.contains(focusEl)) return
       // 焦点已切到页面其它输入框时交给 focusin 处理
       if (focusEl && isEditableTarget(focusEl)) return
-      closeOverlay()
+      commit()
     }, 0)
   })
-  // 回车等键盘动作不回填、不关闭，等待用户点击确认
+  // 手机键盘回车/完成键：与发送按钮一致回填
   field.addEventListener('keydown', e => {
     if (e.key !== 'Enter') return
     if (field.tagName === 'TEXTAREA') return
     e.preventDefault()
+    commit()
   })
   field.addEventListener('input', () => {
     if (field.tagName !== 'TEXTAREA') return
@@ -301,6 +302,8 @@ function buildField (el) {
   if (maxlength) next.setAttribute('maxlength', maxlength)
   const placeholder = el.getAttribute('placeholder')
   if (placeholder) next.setAttribute('placeholder', placeholder)
+  // 单行输入让手机键盘显示「完成/勾」动作键
+  if (!isTextarea) next.setAttribute('enterkeyhint', 'done')
   next.value = el.value || ''
 
   current.parentNode.replaceChild(next, current)

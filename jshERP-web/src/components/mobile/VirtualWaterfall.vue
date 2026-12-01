@@ -186,6 +186,10 @@ export default {
         this.checkNeedMore()
       })
     },
+    columns() {
+      // 列数变化（如电脑端窗口缩放）：重新测量宽度并排布，不重新请求
+      this.$nextTick(() => this.measure())
+    },
     prependItems: {
       handler() {
         this.rebuildPrepend()

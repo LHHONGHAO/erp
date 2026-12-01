@@ -21,7 +21,7 @@
         autocomplete="off"
         @input="onInlineInput"
         @focus="$emit('focus')"
-        @blur="$emit('blur')"
+        @blur="onInlineBlur"
         @keyup.enter="onInlineEnter" />
       <span v-else class="msb-display" @click="inputVisible = true">
         <span v-if="value" class="msb-display-text">{{ value }}</span>
@@ -91,7 +91,11 @@ export default {
       /** 标准条码扫描页是否打开 */
       scanVisible: false,
       /** 标准输入弹层是否打开 */
-      inputVisible: false
+      inputVisible: false,
+      /** 上一次已提交搜索的关键字：失焦时用于判断是否需补一次搜索 */
+      lastSearchText: '',
+      /** 上一次触发搜索的时间戳：回车触发的搜索会紧接着失焦，避免重复搜索 */
+      lastSearchAt: 0
     }
   },
   methods: {
@@ -99,9 +103,30 @@ export default {
     onInlineInput(e) {
       this.$emit('input', (e && e.target && e.target.value) || '')
     },
-    /** 内联模式：回车触发搜索 */
+    /** 内联模式：键盘「搜索」键：执行搜索并收起键盘 */
     onInlineEnter(e) {
+      const el = e && e.target
+      const text = (el && el.value) || this.value || ''
+      this.commitInlineSearch(text)
+      if (el && el.blur) el.blur()
+    },
+    /**
+     * 内联模式：失焦（含键盘附件栏「✓/完成」键）视为完成输入。
+     * 关键字有变化时补一次搜索，保证收起键盘的同时结果已更新。
+     */
+    onInlineBlur(e) {
+      this.$emit('blur')
+      // 键盘「搜索」键刚触发过搜索，本次失焦不重复搜索
+      if (Date.now() - this.lastSearchAt < 400) return
       const text = (e && e.target && e.target.value) || this.value || ''
+      const keyword = String(text).trim()
+      if (!keyword || keyword === this.lastSearchText) return
+      this.commitInlineSearch(text)
+    },
+    /** 内联模式搜索提交：记录关键字并发给父组件 */
+    commitInlineSearch(text) {
+      this.lastSearchText = String(text || '').trim()
+      this.lastSearchAt = Date.now()
       this.$emit('search', text)
     },
     /** 输入弹层确认：回填关键字并触发搜索 */

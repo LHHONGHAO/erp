@@ -58,6 +58,7 @@
           :loader="loadFeed"
           :page-size="pageSize"
           :gap="gap"
+          :columns="columns"
           :reset-key="resetKey"
           :qty-mode="qtyMode"
           :qty-map="qtyMap"
@@ -140,6 +141,8 @@ export default {
     compact: { type: Boolean, default: true },
     pageSize: { type: Number, default: 20 },
     gap: { type: Number, default: 16 },
+    /** 商品流列数：1 为单列列表，电脑端可传 2~3 列 */
+    columns: { type: Number, default: 1 },
     /** 条件重置信号：变化时商品流回到顶部重新加载，并清空类目联动 */
     resetKey: { type: Number, default: 0 },
     /** 页面是否处于前台（弹层关闭时置 false，丢弃旧请求并停止联动） */

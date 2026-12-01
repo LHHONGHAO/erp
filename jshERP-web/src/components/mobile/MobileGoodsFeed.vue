@@ -6,7 +6,7 @@
       :loader="loader"
       :reset-key="resetKey"
       :page-size="pageSize"
-      :columns="1"
+      :columns="columns"
       :gap="gap"
       :item-height-of="heightOf"
       :prepend-items="prependItems"
@@ -91,6 +91,8 @@ export default {
     loader: { type: Function, required: true },
     resetKey: { type: [String, Number], default: 0 },
     pageSize: { type: Number, default: 20 },
+    /** 列数：手机端单列，电脑端可多列瀑布流 */
+    columns: { type: Number, default: 1 },
     emptyText: { type: String, default: '暂无商品' },
     /** 多选模式：商品图片左上角显示勾选圈（左手模式镜像到图片右上角） */
     selectable: { type: Boolean, default: false },

@@ -1,31 +1,35 @@
 <template>
   <!-- 新版手机端添加商品弹层：左侧二级类目导航 + 商品卡片点选加数量（导航与商品流复用 MobileGoodsBrowse） -->
   <mobile-modal-page class="picker-page-white" :style="{ background: '#fff' }" :visible="visible" :title="title" subtitle="V1126G" @close="$emit('close')">
-    <!-- 标准商品浏览框架：搜索胶囊 / 左栏导航 / 常用规格 / 商品流全部由框架统一提供 -->
-    <mobile-goods-browse
-      ref="browse"
-      v-model="keyword"
-      :active="visible"
-      feed-key="goods_picker_v2"
-      :query="emptyQuery"
-      :recent="recentConfig"
-      :page-size="pageSize"
-      :gap="16"
-      qty-mode
-      :qty-map="qtyMap"
-      @camera="ocrVisible = true"
-      @error="$message.error($event)"
-      @item-click="onFeedItemClick"
-      @minus="onFeedMinus"
-      @plus="onFeedPlus">
-      <!-- 已选合计件数：常驻显示在搜索胶囊右侧；点击按当前已选数量直接同步回结算单 -->
-      <template #float-extra>
-        <div class="msearch-entry" :class="{ 'is-active': totalQty > 0 }" @click="confirmSelect">
-          <span>已选</span>
-          <span class="msearch-entry__badge">{{ totalQty }}</span>
-        </div>
-      </template>
-    </mobile-goods-browse>
+    <!-- 内容区：电脑端限宽居中并多列展示，手机端保持原全宽单列 -->
+    <div class="picker-content">
+      <!-- 标准商品浏览框架：搜索胶囊 / 左栏导航 / 常用规格 / 商品流全部由框架统一提供 -->
+      <mobile-goods-browse
+        ref="browse"
+        v-model="keyword"
+        :active="visible"
+        :columns="feedColumns"
+        feed-key="goods_picker_v2"
+        :query="emptyQuery"
+        :recent="recentConfig"
+        :page-size="pageSize"
+        :gap="16"
+        qty-mode
+        :qty-map="qtyMap"
+        @camera="ocrVisible = true"
+        @error="$message.error($event)"
+        @item-click="onFeedItemClick"
+        @minus="onFeedMinus"
+        @plus="onFeedPlus">
+        <!-- 已选合计件数：常驻显示在搜索胶囊右侧；点击按当前已选数量直接同步回结算单 -->
+        <template #float-extra>
+          <div class="msearch-entry" :class="{ 'is-active': totalQty > 0 }" @click="confirmSelect">
+            <span>已选</span>
+            <span class="msearch-entry__badge">{{ totalQty }}</span>
+          </div>
+        </template>
+      </mobile-goods-browse>
+    </div>
 
     <!-- AI 图片识别：识别商品信息后直接作为搜索词 -->
     <ocr-recognize-modal
@@ -90,8 +94,17 @@ export default {
       // 各商品已选数量（key → 数量）
       qtyMap: {},
       // 拍照识别
-      ocrVisible: false
+      ocrVisible: false,
+      // 商品流列数：电脑端按窗口宽度自适应多列，手机端保持单列
+      feedColumns: 1
     }
+  },
+  mounted() {
+    this.updateFeedColumns()
+    window.addEventListener('resize', this.updateFeedColumns)
+  },
+  beforeDestroy() {
+    window.removeEventListener('resize', this.updateFeedColumns)
   },
   computed: {
     /** 最近常选配置（选择场景只展示包含完整商品数据的记录） */
@@ -129,6 +142,11 @@ export default {
     }
   },
   methods: {
+    /** 电脑端按窗口宽度决定商品流列数：<720 单列，≥720 两列，≥1080 三列 */
+    updateFeedColumns() {
+      var width = window.innerWidth || 0
+      this.feedColumns = width >= 1080 ? 3 : (width >= 720 ? 2 : 1)
+    },
     /** 最近使用只存了名称+规格展示文本，回填前补齐规格值（规格解析复用 goodsFeedItem 标准模块） */
     normalizeGoods(goods) {
       return normalizePickerGoods(goods)
@@ -203,5 +221,16 @@ export default {
 /* 新版添加商品弹层页面底色纯白：仅作用于本弹层，不影响其它标准弹层页（mmp-page 默认 #f2f4f7） */
 .mmp-page.picker-page-white {
   background: #fff;
+}
+/* 内容区：电脑端限制最大宽度并居中，避免大屏整页拉伸；宽度不足时（手机/窄窗口）自动全宽 */
+.picker-content {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  height: 0;
+  flex-grow: 1;
+  min-height: 0;
 }
 </style>

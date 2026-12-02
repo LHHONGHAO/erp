@@ -3,6 +3,7 @@
     <!-- ==================== 手机端：标准信息搜索页面（内容卡片保持原样） ==================== -->
     <mobile-search-page
       v-if="isNarrowScreen"
+      class="rol-mobile-page"
       v-model="mobileKeyword"
       title="销售出库"
       placeholder="搜索单号 / 会员 / 商品"
@@ -19,70 +20,59 @@
 
       <div v-if="mobileLoading" class="rol-mobile-tip">加载中...</div>
       <div v-else-if="mobileBillList.length === 0" class="rol-mobile-tip">今日暂无销售单</div>
-      <div v-for="bill in mobileBillList" :key="bill.id" class="rol-card" :class="{ 'is-expanded': isMobileCardExpanded(bill) }" @click="toggleMobileCard(bill)">
-        <!-- 上方：单号 + 日期，右侧多选 -->
-        <div class="rol-card-head">
-          <div class="rol-card-number-wrap">
-            <span class="rol-card-label">单号</span>
-            <span class="rol-card-number">{{ bill.number }}</span>
-            <span class="rol-card-time">{{ bill.operTimeStr }}</span>
-          </div>
-          <a-checkbox
-            class="rol-card-check"
-            :checked="isMobileSelected(bill)"
-            @click.native.stop
-            @change="e => toggleMobileSelect(bill, e.target.checked)"
-          />
-        </div>
-        <!-- 点击卡片展开时再加载商品明细：与销售开单页一致的商品卡片 -->
-        <div v-show="isMobileCardExpanded(bill)" class="rol-card-items" @click.stop>
-          <div v-if="bill.itemsLoading" class="rol-item-empty">加载中...</div>
-          <div v-for="(item, index) in (bill.items || [])" :key="item.id || index" class="rol-goods-card">
+      <div v-for="bill in mobileBillList" :key="bill.id" class="rol-card">
+        <!-- 商品区：与「今日销售」商品卡片一致（缩略图 + 名称 + 花色/规格 + 数量） -->
+        <div v-if="bill.itemsLoading" class="rol-item-empty">加载中...</div>
+        <div v-else-if="!bill.items || bill.items.length === 0" class="rol-item-empty">无商品明细</div>
+        <div v-else class="rol-goods-list">
+          <div v-for="(item, index) in bill.items" :key="item.id || index" class="rol-goods">
             <div class="rol-goods-thumb">
               <img v-if="itemImg(item)" :src="itemImg(item)" alt="" />
               <a-icon v-else type="picture" class="rol-goods-thumb-icon" />
             </div>
             <div class="rol-goods-main">
               <div class="rol-goods-name">{{ item.name }}</div>
-              <div v-if="itemSpec(item)" class="rol-goods-spec">{{ itemSpec(item) }}</div>
-              <div class="rol-goods-foot">
-                <span class="rol-goods-kv">
-                  <span class="rol-goods-kv-label">零售价</span>
-                  <span class="rol-goods-kv-value">¥{{ item.unitPrice }}</span>
-                </span>
-                <span class="rol-goods-kv">
-                  <span class="rol-goods-kv-label">数量</span>
-                  <span class="rol-goods-kv-value">{{ item.operNumber }}</span>
-                </span>
-                <span class="rol-goods-amount">¥{{ itemSettleAmount(bill, item) }}</span>
-              </div>
+              <div v-for="(line, i) in itemSpecLines(item)" :key="i" class="rol-goods-spec">{{ line }}</div>
+            </div>
+            <div class="rol-goods-qty">
+              <span>数量</span>
+              <em>{{ item.operNumber }}</em>
             </div>
           </div>
-          <div v-if="!bill.itemsLoading && bill.items && bill.items.length === 0" class="rol-item-empty">无商品明细</div>
         </div>
-        <!-- 汇总：零售价、数量、折扣、结算金额（展开时位于商品卡片下方） -->
+        <!-- 虚线分隔后：单据汇总 -->
         <div class="rol-card-summary">
-          <div class="rol-summary-item">
-            <span class="rol-item-label rol-label-retail">零售价</span>
-            <span class="rol-item-value">¥{{ billRetailAmount(bill) }}</span>
+          <div class="rol-summary-kv">
+            <span>数量</span>
+            <em>{{ billTotalQty(bill) }}</em>
           </div>
-          <div class="rol-summary-item rol-summary-qty">
-            <span class="rol-item-label rol-label-qty">数量</span>
-            <span class="rol-item-value">{{ billTotalQty(bill) }}</span>
+          <div class="rol-summary-kv">
+            <span>零售价合计</span>
+            <em>¥{{ billRetailAmount(bill) }}</em>
           </div>
-          <div class="rol-summary-item rol-summary-discount">
-            <span class="rol-item-label rol-label-discount">折扣</span>
-            <span class="rol-item-value">{{ billDiscount(bill) }}</span>
+          <div class="rol-summary-kv">
+            <span>折扣</span>
+            <em>{{ billDiscount(bill) }}</em>
           </div>
-          <div class="rol-summary-item rol-summary-settle">
-            <span class="rol-item-label rol-label-settle">结算金额</span>
-            <span class="rol-item-value">¥{{ billPaidAmount(bill) }}</span>
+          <div class="rol-summary-kv rol-summary-kv--settle">
+            <span>结算合计</span>
+            <em>¥{{ billPaidAmount(bill) }}</em>
           </div>
         </div>
-        <!-- 下面：会员信息与操作按钮 -->
-        <div class="rol-card-foot" @click.stop>
-          <div class="rol-member-row">
-            <span class="rol-member">{{ billMemberText(bill) }}</span>
+        <!-- 底部：单号/日期/开单人并排 + 会员与操作按钮 -->
+        <div class="rol-card-foot">
+          <div class="rol-card-info">
+            <a-checkbox
+              class="rol-card-check"
+              :checked="isMobileSelected(bill)"
+              @change="e => toggleMobileSelect(bill, e.target.checked)"
+            />
+            <span class="rol-card-number">{{ bill.number }}</span>
+            <span class="rol-card-time">{{ bill.operTimeStr }}</span>
+            <span class="rol-card-creator">开单人：{{ bill.userName || '-' }}</span>
+          </div>
+          <div class="rol-card-actions-row">
+            <span class="rol-card-member">{{ billMemberText(bill) }}</span>
             <div class="rol-actions">
               <a-button size="small" @click="mobileDeliver(bill)">发货</a-button>
               <a-button v-if="bill.status === '0'" size="small" type="primary" @click="mobileSetStatus(bill, 1)">审核</a-button>
@@ -291,7 +281,7 @@
   import { deleteAction, getAction, postAction } from '@/api/manage'
   import { findBillDetailByNumber } from '@/api/api'
   import { getMpListShort } from '@/utils/util'
-  import { getRowImgUrl } from '@/views/material/utils/materialDisplay'
+  import { getRowImgUrl, getSpecDisplay } from '@/views/material/utils/materialDisplay'
   export default {
     name: "RetailOutList",
     mixins:[JeecgListMixin,BillListMixin],
@@ -339,8 +329,6 @@
         filterDrawerVisible: false,
         // 手机端卡片多选
         mobileSelectedIds: [],
-        // 手机端已展开商品明细的单据 id（默认全部收起）
-        mobileExpandedIds: [],
         labelCol: {
           span: 5
         },
@@ -480,7 +468,7 @@
       tableAddTotalRow() {
       },
       // ===== 手机端：当日销售单卡片 =====
-      // 加载当日销售出库单（只加载单据主表，商品明细在卡片展开时按需加载）
+      // 加载当日销售出库单，随后自动补齐各单商品明细（卡片上方直接展示商品）
       loadTodayBills () {
         this.mobileLoading = true
         const day = moment().format('YYYY-MM-DD')
@@ -495,14 +483,31 @@
           })
         }).then(res => {
           const rows = (res && res.code === 200 && res.data && res.data.rows) ? res.data.rows : []
-          this.mobileBills = rows.map(row => Object.assign({}, row, { items: null, itemsLoading: false }))
+          this.mobileBills = rows.map(row => Object.assign({}, row, { items: null, itemsLoading: true }))
           this.mobileLoading = false
+          this.loadAllBillItems()
         }).catch(() => {
           this.mobileBills = []
           this.mobileLoading = false
         })
       },
-      // 单据商品明细（展开时加载）
+      // 批量加载商品明细：限制并发数，避免一次打满请求
+      loadAllBillItems () {
+        const bills = (this.mobileBills || []).filter(bill => !bill.items && bill.itemsLoading)
+        let index = 0
+        const next = () => {
+          if (index >= bills.length) return
+          const bill = bills[index++]
+          this.loadBillItems(bill).then(() => {
+            this.$set(bill, 'itemsLoading', false)
+            next()
+          })
+        }
+        for (let i = 0; i < Math.min(4, bills.length); i++) {
+          next()
+        }
+      },
+      // 单据商品明细
       loadBillItems (row) {
         return getAction('/depotItem/getDetailList', {
           headerId: row.id,
@@ -547,15 +552,15 @@
         } catch (e) { /* 非 JSON 规格值时走兜底 */ }
         return [item.standard, item.model].filter(Boolean).join('/')
       },
-      // 每行实际成交金额：按各行金额占本单明细金额合计的比例分摊实际结算金额
-      itemSettleAmount (bill, item) {
-        const items = (bill && bill.items) || []
-        const lineSum = items.reduce((sum, it) => sum + (Number(it.allPrice) || 0), 0)
-        const amount = Number(item.allPrice) || 0
-        if (lineSum <= 0) return amount.toFixed(2)
-        return (amount * this.billPaidValue(bill) / lineSum).toFixed(2)
+      // 商品规格逐行展示：与「今日销售」一致，形如「花色：xx」「规格：xx」
+      itemSpecLines (item) {
+        const text = getSpecDisplay(item)
+        const lines = text ? text.split('\n').filter(line => line) : []
+        if (lines.length > 0) return lines
+        const fallback = this.itemSpec(item)
+        return fallback ? [fallback] : []
       },
-      // 单据合计数量（优先取主表数量，明细未展开时也能显示）
+      // 单据合计数量（优先取主表数量，明细未加载时也能显示）
       billTotalQty (bill) {
         if (bill && bill.materialCount != null && bill.materialCount !== '') {
           return Number(bill.materialCount)
@@ -610,26 +615,6 @@
         const ids = this.mobileSelectedIds.filter(id => String(id) !== String(bill.id))
         if (checked) ids.push(bill.id)
         this.mobileSelectedIds = ids
-      },
-      // 是否已展开该单的商品明细
-      isMobileCardExpanded (bill) {
-        return !!bill && this.mobileExpandedIds.indexOf(bill.id) > -1
-      },
-      // 点击卡片标题栏切换商品明细展开/收起（首次展开时才请求商品明细）
-      toggleMobileCard (bill) {
-        if (!bill) return
-        const index = this.mobileExpandedIds.indexOf(bill.id)
-        if (index > -1) {
-          this.mobileExpandedIds.splice(index, 1)
-          return
-        }
-        this.mobileExpandedIds.push(bill.id)
-        if (!bill.itemsLoading && !bill.items) {
-          this.$set(bill, 'itemsLoading', true)
-          this.loadBillItems(bill).then(() => {
-            this.$set(bill, 'itemsLoading', false)
-          })
-        }
       },
       // 发货：直接打开发货单打印弹层（不再跳转发货单页面）
       mobileDeliver (bill) {
@@ -772,87 +757,23 @@
     border-radius: 10px;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   }
-  .rol-card-head {
+  /* 商品区：与「今日销售」商品卡片一致，一单多商品依次排列 */
+  .rol-goods {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding-bottom: 8px;
-    border-bottom: 1px solid #f0f0f0;
-    cursor: pointer;
-  }
-  .rol-card-summary {
-    display: flex;
-    align-items: baseline;
-    padding-top: 8px;
-  }
-  .rol-summary-item {
-    display: flex;
-    align-items: baseline;
-    min-width: 0;
-  }
-  .rol-summary-item:nth-child(1) {
-    flex: 0 0 auto;
-  }
-  .rol-summary-qty,
-  .rol-summary-discount {
-    flex: 1 1 auto;
-    justify-content: center;
-  }
-  .rol-summary-settle {
-    flex: 0 0 auto;
-  }
-  .rol-card-summary .rol-item-value {
-    flex: 0 0 auto;
-    text-align: left;
-  }
-  .rol-card-number-wrap {
-    display: flex;
-    align-items: baseline;
-    min-width: 0;
-  }
-  .rol-card-label {
-    flex-shrink: 0;
-    margin-right: 6px;
-    font-size: 12px;
-    color: #999;
-  }
-  .rol-card-number {
-    font-size: 14px;
-    font-weight: 600;
-    color: #40a9ff;
-  }
-  .rol-card-time {
-    flex-shrink: 0;
-    margin-left: 8px;
-    font-size: 12px;
-    color: #999;
-  }
-  .rol-card-check {
-    flex-shrink: 0;
-    margin-left: 8px;
-  }
-  /* 明细区：与销售开单页一致的商品卡片 */
-  .rol-card-items {
-    padding-top: 8px;
-  }
-  .rol-goods-card {
-    display: flex;
+    align-items: stretch;
     gap: 10px;
-    padding: 8px;
-    background: #fff;
-    border: 1px solid #e3e7ee;
-    border-radius: 10px;
+    height: 58px;
   }
-  .rol-goods-card + .rol-goods-card {
-    margin-top: 8px;
+  .rol-goods + .rol-goods {
+    margin-top: 10px;
   }
   .rol-goods-thumb {
     flex: none;
-    width: 64px;
-    height: 64px;
-    border-radius: 8px;
+    width: 58px;
+    height: 58px;
+    border-radius: 6px;
     overflow: hidden;
-    background: #edf3fb;
+    background: #f5f5f5;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -871,104 +792,77 @@
   .rol-goods-main {
     flex: 1 1 auto;
     min-width: 0;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
+    justify-content: center;
+    gap: 3px;
   }
   .rol-goods-name {
     font-size: 14px;
-    font-weight: 600;
-    line-height: 18px;
-    color: #1d2129;
+    font-weight: 500;
+    line-height: 20px;
+    color: #333;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .rol-goods-spec {
-    margin-top: 2px;
     font-size: 12px;
     line-height: 16px;
-    color: #40a9ff;
+    color: #999;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .rol-goods-foot {
-    margin-top: auto;
+  .rol-goods-qty {
+    flex: none;
     display: flex;
+    flex-direction: column;
     align-items: flex-end;
-    gap: 8px;
+    justify-content: center;
+    gap: 2px;
+  }
+  .rol-goods-qty span {
     font-size: 12px;
-    line-height: 18px;
-    white-space: nowrap;
-  }
-  .rol-goods-kv {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .rol-goods-kv-label {
-    color: #40a9ff;
-  }
-  .rol-goods-kv-value {
-    display: inline-block;
-    min-width: 40px;
-    padding: 0 6px;
-    text-align: center;
-    border-radius: 4px;
-    background: rgba(24, 144, 255, 0.1);
-    color: #1d2129;
-  }
-  .rol-goods-amount {
-    margin-left: auto;
-    font-weight: 600;
-    color: #333;
-  }
-  /* 展开时汇总栏位于商品卡片下方，用虚线分隔 */
-  .rol-card.is-expanded .rol-card-summary {
-    margin-top: 8px;
-    padding-top: 8px;
-    border-top: 1px dashed #eef0f3;
-  }
-  .rol-item-label {
-    display: inline-block;
-    flex-shrink: 0;
-    margin-right: 4px;
-    text-align: right;
-    font-size: 11px;
     color: #999;
   }
-  .rol-label-qty {
-    min-width: 4.2em;
-  }
-  .rol-label-retail {
-    min-width: 3.2em;
-  }
-  .rol-label-paid {
-    min-width: 4.2em;
-  }
-  .rol-label-discount {
-    min-width: 2.4em;
-  }
-  .rol-label-settle {
-    min-width: 4.4em;
-  }
-  .rol-card-summary .rol-label-qty,
-  .rol-card-summary .rol-label-discount {
-    min-width: 2.4em;
-  }
-  .rol-card-summary .rol-label-settle {
-    min-width: 4.4em;
-  }
-  .rol-item-value {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    text-align: right;
-    font-size: 14px;
+  .rol-goods-qty em {
+    font-style: normal;
+    font-size: 15px;
     font-weight: 600;
     color: #333;
+  }
+  /* 虚线分隔后：单据汇总 */
+  .rol-card-summary {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top: 1px dashed #f0f0f0;
+  }
+  .rol-summary-kv {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+  }
+  .rol-summary-kv span {
+    font-size: 11px;
+    color: #999;
+    white-space: nowrap;
+  }
+  .rol-summary-kv em {
+    font-style: normal;
+    font-size: 13px;
+    font-weight: 600;
+    color: #333;
+    white-space: nowrap;
+  }
+  .rol-summary-kv--settle em {
+    color: #f5222d;
   }
   .rol-item-empty {
     padding: 8px 0;
@@ -976,32 +870,77 @@
     font-size: 12px;
     color: #999;
   }
+  /* 底部：单号/日期/开单人并排，下一行会员与操作按钮 */
   .rol-card-foot {
     display: flex;
     flex-direction: column;
-    align-items: stretch;
-    margin-top: 4px;
+    gap: 6px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid #f0f0f0;
   }
-  .rol-member-row {
+  .rol-card-info {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-  }
-  .rol-member {
-    flex: 1;
+    gap: 8px;
     min-width: 0;
-    white-space: normal;
-    word-break: break-all;
+  }
+  .rol-card-check {
+    flex: none;
+  }
+  .rol-card-number {
+    flex: 0 1 auto;
+    min-width: 0;
     font-size: 13px;
-    color: #333;
+    font-weight: 600;
+    line-height: 18px;
+    color: #40a9ff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rol-card-time {
+    flex: none;
+    font-size: 12px;
+    line-height: 16px;
+    color: #999;
+    white-space: nowrap;
+  }
+  /* 开单人：固定在本行最右侧 */
+  .rol-card-creator {
+    flex: none;
+    margin-left: auto;
+    font-size: 12px;
+    line-height: 16px;
+    color: #999;
+    white-space: nowrap;
+  }
+  .rol-card-actions-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .rol-card-member {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 12px;
+    line-height: 16px;
+    color: #999;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .rol-actions {
-    flex-shrink: 0;
+    flex: none;
     display: flex;
     align-items: center;
-    margin-left: 8px;
   }
   .rol-actions .ant-btn + .ant-btn {
     margin-left: 8px;
+  }
+  /* 页面底色与「今日销售」报表一致（浅灰 #f2f4f7），白卡片浮于其上 */
+  .mobile-search-page.rol-mobile-page {
+    background: #f2f4f7;
   }
 </style>

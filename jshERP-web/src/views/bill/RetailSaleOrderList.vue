@@ -288,7 +288,7 @@
           operTime: null,
           number: '',
           depotId: undefined,
-          payType: '现付'
+          payType: '现金'
         },
         // 仓库列表（默认仓库在提交时自动带出）
         depotList: [],
@@ -301,7 +301,7 @@
         selectedMember: null,
         // 收银方式：点击输入框弹出选择
         payPickerVisible: false,
-        payOptions: ['现付', '预付款'],
+        payOptions: ['现金', '微信', '支付宝', '银行卡', '抖音核销', '预付款'],
         // 商品选择
         productPickerVisible: false,
         pickerKeyword: '',

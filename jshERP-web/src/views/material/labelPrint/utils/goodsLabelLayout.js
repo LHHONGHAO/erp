@@ -1060,7 +1060,8 @@ function applyTextOverflow(options) {
       : labelLimit
     const fontSize = style.fontSize || 12
     const bold = style.fontWeight === 'bold'
-    const lineHeight = fontSize * (style.lineHeight || 1.3)
+    // 与规格块（类别/规格）统一：行高先取整再乘行数，保证同字号、同行高时边框高度一致
+    const lineHeight = Math.max(1, Math.round(fontSize * (style.lineHeight || 1.3)))
     if (mode === 'ellipsis') {
       if (!width) return
       resultTexts[key] = raw.split('\n').map(function(line) {

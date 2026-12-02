@@ -450,7 +450,7 @@
             handleIntroJs(this.prefixNo, 1)
           })
           this.$nextTick(() => {
-            this.form.setFieldsValue({'payType': '现付', 'changeAmount':0, 'getAmount':0, 'backAmount':0})
+            this.form.setFieldsValue({'payType': '现金', 'changeAmount':0, 'getAmount':0, 'backAmount':0})
           })
         } else {
           this.model.operTime = this.model.operTimeStr
@@ -463,7 +463,7 @@
           if(this.model.payType === '预付款'){
             this.payTypeList = []
             this.payTypeList.push({"value":"预付款", "text":"预付款"})
-            this.payTypeList.push({"value":"现付", "text":"现付"})
+            this.payTypeList = this.payTypeList.concat(this.basePayTypeOptions())
           }
           this.$nextTick(() => {
             this.form.setFieldsValue(pick(this.model,'organId', 'operTime', 'number', 'payType', 'remark',
@@ -519,7 +519,13 @@
       },
       //加载收款类型
       initPayTypeList() {
-        this.payTypeList.push({"value":"现付", "text":"现付"})
+        this.payTypeList = this.basePayTypeOptions()
+      },
+      // 基础收款方式（预付款在选中会员且有余额时额外追加）
+      basePayTypeOptions() {
+        return ['现金', '微信', '支付宝', '银行卡', '抖音核销'].map(function (text) {
+          return { "value": text, "text": text }
+        })
       },
       initAccount(isChecked){
         getAccount({}).then((res)=>{
@@ -535,18 +541,16 @@
       onChangeOrgan(value) {
         getAction("/supplier/info", {id: value}).then(res=>{
           if(res && res.code === 200){
-            this.payTypeList = []
             let info = res.data.info
             if(info.advanceIn) {
-              this.payTypeList.push({"value":"预付款", "text":"预付款（" + info.advanceIn + "）"})
-              this.payTypeList.push({"value":"现付", "text":"现付"})
+              this.payTypeList = [{"value":"预付款", "text":"预付款（" + info.advanceIn + "）"}].concat(this.basePayTypeOptions())
               this.$nextTick(() => {
                 this.form.setFieldsValue({'payType': '预付款'})
               })
             } else {
-              this.payTypeList.push({"value":"现付", "text":"现付"})
+              this.payTypeList = this.basePayTypeOptions()
               this.$nextTick(() => {
-                this.form.setFieldsValue({'payType': '现付'})
+                this.form.setFieldsValue({'payType': '现金'})
               })
             }
           }

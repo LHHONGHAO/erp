@@ -140,6 +140,10 @@ function mapServerRecent(row) {
   if (row && row.snapshot) {
     try { raw = JSON.parse(row.snapshot) } catch (e) { raw = null }
   }
+  // 快照里的图片是选择当时的旧值，接口返回的 imgName 才是商品当前图片
+  if (raw && row && row.imgName) {
+    raw.imgName = row.imgName
+  }
   var name = (row && row.name) || (raw && raw.name) || ''
   var spec = (row && row.spec) || ''
   var key = raw && raw.id !== undefined && raw.id !== null

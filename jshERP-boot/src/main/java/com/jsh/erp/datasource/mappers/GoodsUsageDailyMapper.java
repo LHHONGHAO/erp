@@ -45,6 +45,20 @@ public interface GoodsUsageDailyMapper {
     List<Map<String, Object>> selectLatestSnapshots(@Param("tenantId") Long tenantId,
                                                     @Param("skuIds") List<Long> skuIds);
 
+    /**
+     * 最近常选展示用的当前图片。
+     * 商品快照记录的是选择当时的字段，之后补充的图片不会进入快照，
+     * 因此列表展示时以 SKU 当前数据为准（口径与商品列表一致）。
+     */
+    @Select({"<script>",
+            "SELECT s.id AS skuId, ",
+            "COALESCE((SELECT ss.image_url FROM sku_spec ss WHERE ss.sku_id = s.id ",
+            "  AND ss.image_url IS NOT NULL AND ss.image_url != '' LIMIT 1), s.image_url) AS imgName ",
+            "FROM sku s WHERE s.id IN ",
+            "<foreach collection='skuIds' item='skuId' open='(' separator=',' close=')'>#{skuId}</foreach>",
+            "</script>"})
+    List<Map<String, Object>> selectCurrentImages(@Param("skuIds") List<Long> skuIds);
+
     @Select("SELECT COUNT(*) FROM sku WHERE id = #{skuId} AND tenant_id = #{tenantId}")
     int countSkuInTenant(@Param("tenantId") Long tenantId, @Param("skuId") Long skuId);
 

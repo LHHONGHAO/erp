@@ -53,7 +53,7 @@
           <div class="sr-card__metrics">
             <div class="sr-kv">
               <span>成本价</span>
-              <em>¥{{ fmt(row.costPrice) }}</em>
+              <em>¥{{ fmt((Number(row.costPrice) || 0) * (Number(row.operNumber) || 0)) }}</em>
             </div>
             <div class="sr-kv">
               <span>单价</span>
@@ -65,7 +65,7 @@
             </div>
             <div class="sr-kv sr-kv--settle">
               <span>结算价</span>
-              <em>¥{{ fmt(row.realUnitPrice) }}</em>
+              <em>¥{{ fmt((Number(row.realUnitPrice) || 0) * (Number(row.operNumber) || 0)) }}</em>
             </div>
           </div>
         </div>
@@ -224,12 +224,14 @@
   font-size: 12px;
   outline: none;
 }
-/* 汇总五项：标题在上、数值在下，一行显示 */
+/* 汇总五项：列宽按下方数值的半角字符位分配（数量3/零售价10/成本10/折扣5/结算10），
+   标题与数值在各自列内居中，列间剩余留白均分，数量列贴左 */
 .sr-summary__grid {
   margin-top: 8px;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
+  grid-template-columns: 3ch 10ch 10ch 5ch 10ch;
+  justify-content: space-between;
+  font-size: 13px;
 }
 .sr-summary__grid .sr-kv {
   align-items: center;

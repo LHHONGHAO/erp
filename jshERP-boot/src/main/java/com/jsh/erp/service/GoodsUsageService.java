@@ -164,6 +164,20 @@ public class GoodsUsageService {
                 if (!latest.containsKey(skuId)) latest.put(skuId, snapshot);
             }
         }
+        // 快照保存的是选择商品时的字段，之后补充的图片不会出现在快照里；
+        // 这里补一次当前 SKU 图片，保证最近常选的卡片能显示后来上传的图片
+        Map<Long, String> currentImages = new HashMap<>();
+        List<Map<String, Object>> images = goodsUsageDailyMapper.selectCurrentImages(skuIds);
+        if (images != null) {
+            for (Map<String, Object> image : images) {
+                Object id = image.get("skuId");
+                Object url = image.get("imgName");
+                if (!(id instanceof Number) || url == null) continue;
+                String imgName = String.valueOf(url).trim();
+                if (imgName.isEmpty()) continue;
+                currentImages.put(((Number) id).longValue(), imgName);
+            }
+        }
         for (Map<String, Object> stat : stats) {
             Object id = stat.get("skuId");
             if (!(id instanceof Number)) continue;
@@ -173,6 +187,9 @@ public class GoodsUsageService {
             Object count = stat.get("pickCount");
             item.put("count", count instanceof Number ? ((Number) count).intValue() : 0);
             item.put("lastPickTime", stat.get("lastPickTime"));
+            if (currentImages.containsKey(skuId)) {
+                item.put("imgName", currentImages.get(skuId));
+            }
             Map<String, Object> snapshot = latest.get(skuId);
             if (snapshot != null) {
                 item.put("name", snapshot.get("name"));

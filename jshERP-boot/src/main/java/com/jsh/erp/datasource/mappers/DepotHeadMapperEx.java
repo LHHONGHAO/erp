@@ -44,6 +44,10 @@ public interface DepotHeadMapperEx {
     List<MaterialCountVo> getMaterialCountListByHeaderIdList(
             @Param("idList") List<Long> idList);
 
+    List<SaleItemReportVo> findSaleItemList(
+            @Param("beginTime") String beginTime,
+            @Param("endTime") String endTime);
+
     List<DepotHeadVo4InDetail> findInOutDetail(
             @Param("beginTime") String beginTime,
             @Param("endTime") String endTime,

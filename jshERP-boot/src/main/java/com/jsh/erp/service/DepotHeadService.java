@@ -283,8 +283,7 @@ public class DepotHeadService {
         //获取权限信息
         String ubValue = userBusinessService.getUBValueByTypeAndKeyId(type, userId.toString());
         List<SupplierSimple> supplierList = supplierService.getAllCustomer();
-        if(BusinessConstants.SUB_TYPE_SALES_ORDER.equals(subType) || BusinessConstants.SUB_TYPE_SALES.equals(subType)
-                ||BusinessConstants.SUB_TYPE_SALES_RETURN.equals(subType) ) {
+        if(BusinessConstants.SUB_TYPE_SALES_ORDER.equals(subType)) {
             //采购订单里面选择销售订单的时候不要过滤
             if(StringUtil.isEmpty(purchaseStatus)) {
                 if (null != supplierList && supplierList.size() > 0) {
@@ -524,9 +523,10 @@ public class DepotHeadService {
                     depotHeadMapper.updateByExampleSelective(dh, example);
                 }
             }
-            //对于零售出库单据，更新会员的预收款信息
+            //对于销售（含历史零售）出库单据，更新会员的预收款信息
             if (BusinessConstants.DEPOTHEAD_TYPE_OUT.equals(depotHead.getType())
-                    && BusinessConstants.SUB_TYPE_RETAIL.equals(depotHead.getSubType())){
+                    && (BusinessConstants.SUB_TYPE_SALES.equals(depotHead.getSubType())
+                    || BusinessConstants.SUB_TYPE_RETAIL.equals(depotHead.getSubType()))){
                 if(BusinessConstants.PAY_TYPE_PREPAID.equals(depotHead.getPayType())) {
                     if (depotHead.getOrganId() != null) {
                         //更新会员预付款
@@ -831,6 +831,16 @@ public class DepotHeadService {
         try{
             list =depotHeadMapperEx.findInOutDetail(beginTime, endTime, type, creatorArray, organArray, categoryList, forceFlag, inOutManageFlag,
                     materialParam, depotList, oId, number, creator, remark, column, order, offset, rows);
+        }catch(Exception e){
+            JshException.readFail(logger, e);
+        }
+        return list;
+    }
+
+    public List<SaleItemReportVo> findSaleItemList(String beginTime, String endTime) throws Exception{
+        List<SaleItemReportVo> list = null;
+        try{
+            list = depotHeadMapperEx.findSaleItemList(beginTime, endTime);
         }catch(Exception e){
             JshException.readFail(logger, e);
         }
@@ -1204,8 +1214,8 @@ public class DepotHeadService {
                     String.format(ExceptionConstants.DEPOT_ITEM_EXIST_REPEAT_NO_FAILED_MSG));
         }
         String subType = depotHead.getSubType();
-        //结算账户校验
-        if("采购".equals(subType) || "采购退货".equals(subType) || "销售".equals(subType) || "销售退货".equals(subType)) {
+        //结算账户校验（销售业务沿用原零售逻辑，允许不选结算账户）
+        if("采购".equals(subType) || "采购退货".equals(subType)) {
             if (StringUtil.isEmpty(depotHead.getAccountIdList()) && depotHead.getAccountId() == null) {
                 throw new BusinessRunTimeException(ExceptionConstants.DEPOT_HEAD_ACCOUNT_FAILED_CODE,
                         String.format(ExceptionConstants.DEPOT_HEAD_ACCOUNT_FAILED_MSG));
@@ -1362,8 +1372,8 @@ public class DepotHeadService {
         //获取之前的会员id
         Long preOrganId = getDepotHead(depotHead.getId()).getOrganId();
         String subType = depotHead.getSubType();
-        //结算账户校验
-        if("采购".equals(subType) || "采购退货".equals(subType) || "销售".equals(subType) || "销售退货".equals(subType)) {
+        //结算账户校验（销售业务沿用原零售逻辑，允许不选结算账户）
+        if("采购".equals(subType) || "采购退货".equals(subType)) {
             if (StringUtil.isEmpty(depotHead.getAccountIdList()) && depotHead.getAccountId() == null) {
                 throw new BusinessRunTimeException(ExceptionConstants.DEPOT_HEAD_ACCOUNT_FAILED_CODE,
                         String.format(ExceptionConstants.DEPOT_HEAD_ACCOUNT_FAILED_MSG));
@@ -1522,8 +1532,10 @@ public class DepotHeadService {
         Map<String, Object> result = new HashMap<>();
         for (String period : periods) {
             result.put(period + "Buy", roleService.parseHomePriceByLimit(statistics.get(period + "Buy").subtract(statistics.get(period + "BuyBack")), "buy", priceLimit, "***", request));
-            result.put(period + "Sale", roleService.parseHomePriceByLimit(statistics.get(period + "Sale").subtract(statistics.get(period + "SaleBack")), "sale", priceLimit, "***", request));
-            result.put(period + "RetailSale", roleService.parseHomePriceByLimit(statistics.get(period + "RetailSale").subtract(statistics.get(period + "RetailSaleBack")), "retail", priceLimit, "***", request));
+            // 销售与零售统一为一个统计口径：销售出库-销售退货 + 零售出库-零售退货
+            BigDecimal saleTotal = statistics.get(period + "Sale").subtract(statistics.get(period + "SaleBack"))
+                    .add(statistics.get(period + "RetailSale")).subtract(statistics.get(period + "RetailSaleBack"));
+            result.put(period + "Sale", roleService.parseHomePriceByLimit(saleTotal, "retail", priceLimit, "***", request));
         }
 
         return result;
@@ -1544,7 +1556,7 @@ public class DepotHeadService {
                         statistics.put(period + "SaleBack", statistics.get(period + "SaleBack").add(discountLastMoney));
                         break;
                     case "零售退货":
-                        statistics.put(period + "RetailSaleBack", statistics.get(period + "RetailSaleBack").add(totalPriceAbs));
+                        statistics.put(period + "RetailSaleBack", statistics.get(period + "RetailSaleBack").add(discountLastMoney));
                         break;
                 }
                 break;
@@ -1557,7 +1569,7 @@ public class DepotHeadService {
                         statistics.put(period + "Sale", statistics.get(period + "Sale").add(discountLastMoney));
                         break;
                     case "零售":
-                        statistics.put(period + "RetailSale", statistics.get(period + "RetailSale").add(totalPriceAbs));
+                        statistics.put(period + "RetailSale", statistics.get(period + "RetailSale").add(discountLastMoney));
                         break;
                 }
                 break;
@@ -1790,9 +1802,11 @@ public class DepotHeadService {
     }
 
     public String getBillCategory(String subType) {
-        if(subType.equals("零售") || subType.equals("零售退货")) {
+        // 销售与零售已统一为销售业务，价格口径沿用原零售逻辑
+        if(subType.equals("零售") || subType.equals("零售退货")
+                || subType.equals("销售") || subType.equals("销售退货")) {
             return "retail";
-        } else if(subType.equals("销售订单") || subType.equals("销售") || subType.equals("销售退货")) {
+        } else if(subType.equals("销售订单")) {
             return "sale";
         } else {
             return "buy";

@@ -74,7 +74,7 @@ export function buildRetailSaleAttrs(record) {
 export function extractRetailSaleValues(source) {
   var s = source || {}
   var values = {
-    rc_title: toText(s.title) || '零售小票',
+    rc_title: toText(s.title) || '销售小票',
     rc_no: toText(s.number),
     rc_date: toText(s.date),
     rc_member: toText(s.memberName),

@@ -980,7 +980,7 @@ public class DepotItemController {
                         }
                     }
                     obj.put("x", month);
-                    obj.put("y", roleService.parseHomePriceByLimit(outPrice.subtract(inPrice), "sale", priceLimit, "***", request));
+                    obj.put("y", roleService.parseHomePriceByLimit(outPrice.subtract(inPrice), "retail", priceLimit, "***", request));
                     salePriceList.add(obj);
                 }
                 map.put("salePriceList", salePriceList);

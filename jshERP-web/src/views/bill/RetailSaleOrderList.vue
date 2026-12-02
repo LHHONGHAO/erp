@@ -87,7 +87,7 @@
     <div class="rso-cart">
       <div v-if="cartList.length === 0" class="rso-cart-empty">
         <a-icon type="shopping-cart" />
-        <p>暂无商品，请扫码或选择商品</p>
+        <p>暂无商品，请选择商品</p>
       </div>
       <div v-else class="rso-cart-list">
         <div
@@ -168,11 +168,8 @@
         </div>
       </template>
     </mobile-bottom-bar>
-    <!-- 标准底部操作栏：挂单 / 结算 / 扫码 / 添加，四段紧贴同色，固定在底栏正上方 -->
+    <!-- 标准底部操作栏：结算 / 挂单 / 添加，三段均分、紧贴同色，固定在底栏正上方 -->
     <mobile-bottom-actions grouped :buttons="bottomActions" @click="onBottomAction" />
-
-    <!-- 扫码：识别条码后直接带入商品选择弹层 -->
-    <mobile-scan-page :visible="scanVisible" @result="onScanResult" @close="scanVisible = false" />
 
     <!-- 整单结算金额：标准输入弹层 -->
     <mobile-input-popup
@@ -260,7 +257,6 @@
   import { getAction, postAction } from '@/api/manage'
   import { findBySelectRetail } from '@/api/api'
   import MobileBottomBar from '@/components/mobile/MobileBottomBar'
-  import MobileScanPage from '@/components/mobile/MobileScanPage'
   import MobileInputPopup from '@/components/mobile/MobileInputPopup'
   import { LabelPrintModal } from '@/views/material/labelPrint'
   import { extractRetailSaleValues, extractReceiptRows } from '@/views/material/labelPrint/utils/retailSaleFormFields'
@@ -277,7 +273,6 @@
       MobileProductPickerV2,
       MobileBottomActions,
       MobileBottomBar,
-      MobileScanPage,
       MobileInputPopup,
       LabelPrintModal
     },
@@ -310,18 +305,15 @@
         // 商品选择
         productPickerVisible: false,
         pickerKeyword: '',
-        // 标准底部操作按钮：挂单 / 结算 / 扫码 / 添加
+        // 标准底部操作按钮：结算 / 挂单 / 添加
         bottomActions: [
-          { key: 'hold', text: '挂单' },
           { key: 'settle', text: '结算' },
-          { key: 'scan', text: '扫码' },
+          { key: 'hold', text: '挂单' },
           { key: 'add', text: '添加' }
         ],
         // 挂单（未结算单据）：本地暂存列表与面板
         holdsVisible: false,
         holds: [],
-        // 扫码页
-        scanVisible: false,
         // 整单结算金额：null 表示未改写，跟随各行结算金额累加
         settleAmount: null,
         settleInputVisible: false,
@@ -448,12 +440,10 @@
           { key: 'close', icon: 'close', title: '关闭', handler: this.onClosePage }
         ])
       },
-      // 标准底部操作栏：挂单 / 结算 / 扫码 / 添加
+      // 标准底部操作栏：结算 / 挂单 / 添加
       onBottomAction (key) {
         if (key === 'add') {
           this.openMaterialSelect('')
-        } else if (key === 'scan') {
-          this.scanVisible = true
         } else if (key === 'hold') {
           this.onHoldOrder()
         } else if (key === 'settle') {
@@ -631,13 +621,6 @@
           return
         }
         this.settleAmount = ((this.cartTotal - 0) * d / 10).toFixed(2)
-      },
-      // 扫码结果：识别到的条码作为商品选择弹层的搜索关键字
-      onScanResult (res) {
-        this.scanVisible = false
-        const text = res && res.text
-        if (!text) return
-        this.openMaterialSelect(text)
       },
       // 打开标准添加商品弹层
       openMaterialSelect (barCode) {
@@ -854,7 +837,7 @@
         this.swipeOffset = 0
         this.swipeActive = false
       },
-      // 提交订单：复用零售出库弹窗逻辑
+      // 提交订单：复用销售出库弹窗逻辑
       // 初始化单据信息：默认日期为当前时间，单据编号由后端序列生成
       initBillForm () {
         this.billForm.operTime = moment()
@@ -1018,7 +1001,7 @@
         })
         const info = {
           type: '出库',
-          subType: '零售',
+          subType: '销售',
           number: this.billForm.number,
           operTime: moment(this.billForm.operTime).format('YYYY-MM-DD HH:mm:ss'),
           organId: this.billForm.organId,

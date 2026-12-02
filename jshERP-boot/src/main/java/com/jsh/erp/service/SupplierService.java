@@ -283,7 +283,7 @@ public class SupplierService {
         try{
             //查询会员在收预付款单据的总金额
             BigDecimal financialAllPrice = accountHeadMapperEx.getFinancialAllPriceByOrganId(supplierId);
-            //查询会员在零售出库单据的总金额
+            //查询会员在销售（含历史零售）出库单据的总金额
             BigDecimal billAllPrice = depotHeadMapperEx.getBillAllPriceByOrganId(supplierId);
             Supplier supplier = new Supplier();
             supplier.setId(supplierId);

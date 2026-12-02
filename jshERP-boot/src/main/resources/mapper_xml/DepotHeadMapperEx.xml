@@ -207,6 +207,33 @@
         group by header_id
     </select>
 
+    <select id="findSaleItemList" resultType="com.jsh.erp.datasource.vo.SaleItemReportVo">
+        select dh.number number,
+               date_format(dh.oper_time, '%Y-%m-%d %H:%i') operTime,
+               m.name mname, di.sku sku,
+               coalesce(s.image_url, (select s2.image_url from sku s2
+                       where s2.tenant_id=di.tenant_id and s2.spu_id=di.material_id
+                       and s2.image_url is not null and s2.image_url &lt;&gt; '' and s2.deleted_at is null limit 1), '') imgName,
+               di.oper_number operNumber,
+               di.unit_price unitPrice,
+               ifnull(di.real_unit_price, di.unit_price) realUnitPrice,
+               if((select mcs.current_unit_price from jsh_material_current_stock mcs
+                       where mcs.material_id=di.material_id and ifnull(mcs.delete_flag,'0')!='1'
+                       and mcs.current_unit_price is not null limit 1) > 0,
+                  (select mcs.current_unit_price from jsh_material_current_stock mcs
+                       where mcs.material_id=di.material_id and ifnull(mcs.delete_flag,'0')!='1'
+                       and mcs.current_unit_price is not null limit 1),
+                  ifnull(di.purchase_unit_price, 0)) costPrice
+        from jsh_depot_head dh
+        join jsh_depot_item di on di.header_id=dh.id and ifnull(di.delete_flag,'0')!='1'
+        left join jsh_material m on m.id=di.material_id and ifnull(m.delete_flag,'0')!='1'
+        left join sku s on s.tenant_id=di.tenant_id and s.id=di.sku_id and s.deleted_at is null
+        where dh.type='出库' and dh.sub_type in ('销售','零售')
+        and ifnull(dh.delete_flag,'0')!='1'
+        and dh.oper_time &gt;=#{beginTime} and dh.oper_time &lt;=#{endTime}
+        order by dh.oper_time desc, dh.id desc, di.id asc
+    </select>
+
     <select id="findInOutDetail" parameterType="com.jsh.erp.datasource.entities.DepotItemExample" resultMap="ResultWithInfoExMap">
         select dh.number,m.bar_code barCode, m.name mname,m.brand,m.mfrs,di.unit_price unitPrice,di.material_unit as mUnit, di.sku,
         di.oper_number operNumber,di.all_price allPrice, ifnull(di.tax_rate,0) taxRate, ifnull(di.tax_money,0) taxMoney, ifnull(di.tax_last_money,0) taxLastMoney,
@@ -246,7 +273,7 @@
             <foreach collection="organArray" item="organId" separator=",">
                 #{organId}
             </foreach>
-            ) or dh.sub_type='采购退货' or dh.sub_type='零售' or dh.sub_type='其它')
+            ) or dh.sub_type in ('采购退货','零售','销售','其它'))
         </if>
         <if test="categoryList.size()>0">
             and m.category_id in
@@ -327,7 +354,7 @@
             <foreach collection="organArray" item="organId" separator=",">
                 #{organId}
             </foreach>
-            ) or dh.sub_type='采购退货' or dh.sub_type='零售' or dh.sub_type='其它')
+            ) or dh.sub_type in ('采购退货','零售','销售','其它'))
         </if>
         <if test="categoryList.size()>0">
             and m.category_id in
@@ -394,7 +421,7 @@
             <foreach collection="organArray" item="organId" separator=",">
                 #{organId}
             </foreach>
-            ) or dh.sub_type='采购退货' or dh.sub_type='零售' or dh.sub_type='其它')
+            ) or dh.sub_type in ('采购退货','零售','销售','其它'))
         </if>
         <if test="categoryList.size()>0">
             and m.category_id in
@@ -453,7 +480,7 @@
             <foreach collection="organArray" item="organId" separator=",">
                 #{organId}
             </foreach>
-            ) or dh.sub_type='采购退货' or dh.sub_type='零售' or dh.sub_type='其它')
+            ) or dh.sub_type in ('采购退货','零售','销售','其它'))
         </if>
         <if test="depotList.size()>0">
             <if test="type == '入库'">
@@ -535,7 +562,7 @@
             <foreach collection="organArray" item="organId" separator=",">
                 #{organId}
             </foreach>
-            ) or dh.sub_type='采购退货' or dh.sub_type='零售' or dh.sub_type='其它')
+            ) or dh.sub_type in ('采购退货','零售','销售','其它'))
         </if>
         <if test="depotList.size()>0">
             <if test="type == '入库'">
@@ -604,7 +631,7 @@
             <foreach collection="organArray" item="organId" separator=",">
                 #{organId}
             </foreach>
-            ) or dh.sub_type='采购退货' or dh.sub_type='零售' or dh.sub_type='其它')
+            ) or dh.sub_type in ('采购退货','零售','销售','其它'))
         </if>
         <if test="depotList.size()>0">
             <if test="type == '入库'">
@@ -1428,7 +1455,7 @@
         select ifnull(sum(dh.total_price),0) allPrice from jsh_depot_head dh
         where dh.organ_id=#{organId}
         and dh.type = '出库'
-        and dh.sub_type = '零售'
+        and dh.sub_type in ('零售','销售')
         and dh.pay_type = '预付款'
         and ifnull(dh.delete_flag,'0') !='1'
     </select>

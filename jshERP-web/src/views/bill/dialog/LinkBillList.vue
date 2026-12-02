@@ -374,7 +374,7 @@
                   //去掉已经全部转换的明细，只加载未转换完的明细
                   listEx.push(info)
                 } else {
-                  if(this.queryParam.subType === '采购' || this.queryParam.subType === '销售' || this.queryParam.subType === '零售') {
+                  if(this.queryParam.subType === '采购' || this.queryParam.subType === '销售') {
                     //针对退货单，不过滤明细
                     listEx.push(info)
                   }

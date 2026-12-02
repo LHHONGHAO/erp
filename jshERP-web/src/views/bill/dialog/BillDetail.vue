@@ -17,15 +17,13 @@
         <a-button v-if="billPrintFlag" @click="handlePrintPro">三联打印-新版</a-button>
         <a-button v-if="billPrintFlag" @click="handlePrint">三联打印</a-button>
         <!--此处为解决缓存问题-->
-        <a-button v-if="billType === '零售出库'" v-print="'#retailOutPrint'">普通打印</a-button>
-        <a-button v-if="billType === '零售退货入库'" v-print="'#retailBackPrint'">普通打印</a-button>
+        <a-button v-if="billType === '销售出库'" v-print="'#retailOutPrint'">普通打印</a-button>
+        <a-button v-if="billType === '销售退货入库'" v-print="'#retailBackPrint'">普通打印</a-button>
         <a-button v-if="billType === '请购单'" v-print="'#purchaseApplyPrint'">普通打印</a-button>
         <a-button v-if="billType === '采购订单'" v-print="'#purchaseOrderPrint'">普通打印</a-button>
         <a-button v-if="billType === '采购入库'" v-print="'#purchaseInPrint'">普通打印</a-button>
         <a-button v-if="billType === '采购退货出库'" v-print="'#purchaseBackPrint'">普通打印</a-button>
         <a-button v-if="billType === '销售订单'" v-print="'#saleOrderPrint'">普通打印</a-button>
-        <a-button v-if="billType === '销售出库'" v-print="'#saleOutPrint'">普通打印</a-button>
-        <a-button v-if="billType === '销售退货入库'" v-print="'#saleBackPrint'">普通打印</a-button>
         <a-button v-if="billType === '其它入库'" v-print="'#otherInPrint'">普通打印</a-button>
         <a-button v-if="billType === '其它出库'" v-print="'#otherOutPrint'">普通打印</a-button>
         <a-button v-if="billType === '调拨出库'" v-print="'#allocationOutPrint'">普通打印</a-button>
@@ -34,10 +32,10 @@
         <a-button v-if="billType === '盘点复盘'" v-print="'#stockCheckReplayPrint'">普通打印</a-button>
       </template>
       <!--导出Excel-->
-      <a-button v-if="billType === '零售出库'||billType === '零售退货入库'" @click="retailExportExcel()">导出</a-button>
+      <a-button v-if="billType === '销售出库'||billType === '销售退货入库'" @click="retailExportExcel()">导出</a-button>
       <a-button v-if="billType === '请购单'" @click="applyExportExcel()">导出</a-button>
       <a-button v-if="billType === '采购订单'||billType === '销售订单'" @click="orderExportExcel()">导出</a-button>
-      <a-button v-if="billType === '采购入库'||billType === '采购退货出库'||billType === '销售出库'||billType === '销售退货入库'"
+      <a-button v-if="billType === '采购入库'||billType === '采购退货出库'"
                 @click="purchaseSaleExportExcel()">导出</a-button>
       <a-button v-if="billType === '其它入库'||billType === '其它出库'" @click="otherExportExcel()">导出</a-button>
       <a-button v-if="billType === '调拨出库'" @click="allocationOutExportExcel()">导出</a-button>
@@ -47,8 +45,8 @@
       <a-button v-if="checkFlag && isCanBackCheck && model.status==='1'" @click="handleBackCheck()">反审核</a-button>
     </template>
     <a-form :form="form">
-      <!--零售出库-->
-      <template v-if="billType === '零售出库'">
+      <!--销售出库-->
+      <template v-if="billType === '销售出库'">
         <section ref="print" id="retailOutPrint">
           <a-row class="form-row" :gutter="24">
             <a-col :span="6">
@@ -136,8 +134,8 @@
           </a-row>
         </section>
       </template>
-      <!--零售退货-->
-      <template v-else-if="billType === '零售退货入库'">
+      <!--销售退货-->
+      <template v-else-if="billType === '销售退货入库'">
         <section ref="print" id="retailBackPrint">
           <a-row class="form-row" :gutter="24">
             <a-col :span="6">
@@ -1624,9 +1622,9 @@
     },
     methods: {
       initSetting(record, type, ds) {
-        if (type === '零售出库') {
+        if (type === '销售出库') {
           this.defColumns = this.retailOutColumns
-        } else if (type === '零售退货入库') {
+        } else if (type === '销售退货入库') {
           this.defColumns = this.retailBackColumns
         } else if (type === '请购单') {
           this.defColumns = this.purchaseApplyColumns
@@ -1771,7 +1769,7 @@
       initPlatform() {
         getPlatformConfigByKey({"platformKey": "bill_print_flag"}).then((res)=> {
           if (res && res.code === 200) {
-            if(this.billType === '零售出库'||this.billType === '零售退货入库'||this.billType === '请购单'||
+            if(this.billType === '请购单'||
               this.billType === '采购订单'||this.billType === '采购入库'||this.billType === '采购退货出库'||
               this.billType === '销售订单'||this.billType === '销售出库'||this.billType === '销售退货入库'||
               this.billType === '其它入库'||this.billType === '其它出库'||this.billType === '调拨出库'||
@@ -1957,7 +1955,7 @@
           }
         })
       },
-      //零售出库|零售退货入库
+      //销售出库|销售退货入库
       retailExportExcel() {
         let list = []
         let head = '仓库名称,条码,名称,规格,型号,颜色,' + this.otherFieldTitle + ',库存,单位,序列号,批号,有效期,多属性,数量,单价,金额,备注'

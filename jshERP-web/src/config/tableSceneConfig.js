@@ -46,9 +46,9 @@ export const TABLE_SCENES = [
   { key: 'material_category', name: '商品类别', remark: '商品类别', tables: ['jsh_material_category'] },
   { key: 'material_attribute', name: '多属性', remark: '商品属性', tables: ['jsh_material_attribute'] },
   // 零售
-  { key: 'bill_retail_out', name: '零售出库', remark: '零售出库单', tables: ['jsh_depot_head', 'jsh_depot_item'] },
-  { key: 'bill_retail_out_detail', name: '零售出库明细', remark: '零售出库新增页明细', tables: ['jsh_depot_item'] },
-  { key: 'bill_retail_back', name: '零售退货', remark: '零售退货单', tables: ['jsh_depot_head', 'jsh_depot_item'] },
+  { key: 'bill_retail_out', name: '销售出库', remark: '销售出库单', tables: ['jsh_depot_head', 'jsh_depot_item'] },
+  { key: 'bill_retail_out_detail', name: '销售出库明细', remark: '销售出库新增页明细', tables: ['jsh_depot_item'] },
+  { key: 'bill_retail_back', name: '销售退货', remark: '销售退货单', tables: ['jsh_depot_head', 'jsh_depot_item'] },
   // 采购
   { key: 'bill_purchase_in', name: '采购入库', remark: '采购入库单', tables: ['jsh_depot_head', 'jsh_depot_item'] },
   { key: 'bill_purchase_order', name: '采购订单', remark: '采购订单表', tables: ['jsh_depot_head', 'jsh_depot_item'] },

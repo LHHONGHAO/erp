@@ -12,7 +12,7 @@
       </div>
     </div>
 
-    <!-- 固定入口：销售开单 / 零售出库，独立展示，不属于常用页面卡片 -->
+    <!-- 固定入口：销售开单 / 销售出库，独立展示，不属于常用页面卡片 -->
     <div v-if="fixedEntries.length > 0" class="m-quick">
       <div
         class="m-quick__tile"
@@ -173,16 +173,12 @@
         saleReportVisible: false,
         statCards: [
           { key: 'todaySale', label: '今日销售', icon: 'line-chart' },
-          { key: 'todayRetailSale', label: '今日零售', icon: 'shopping-cart' },
           { key: 'todayBuy', label: '今日采购', icon: 'inbox' },
           { key: 'monthSale', label: '本月销售', icon: 'bar-chart' },
-          { key: 'monthRetailSale', label: '本月零售', icon: 'shopping' },
           { key: 'monthBuy', label: '本月采购', icon: 'import' },
           { key: 'yesterdaySale', label: '昨日销售', icon: 'area-chart' },
-          { key: 'yesterdayRetailSale', label: '昨日零售', icon: 'shop' },
           { key: 'yesterdayBuy', label: '昨日采购', icon: 'export' },
           { key: 'yearSale', label: '今年销售', icon: 'fund' },
-          { key: 'yearRetailSale', label: '今年零售', icon: 'tags' },
           { key: 'yearBuy', label: '今年采购', icon: 'database' }
         ],
         commonPages: [],
@@ -270,7 +266,7 @@
       fixedEntries() {
         let defs = [
           { key: 'retailSale', text: '销售开单' },
-          { key: 'retailOut', text: '零售出库' },
+          { key: 'retailOut', text: '销售出库' },
           { key: 'addressPrint', text: '地址打印' },
           { key: 'labelPrint', text: '标签打印' }
         ]

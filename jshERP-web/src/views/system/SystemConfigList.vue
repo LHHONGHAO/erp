@@ -213,8 +213,8 @@
         confirmLoading: false,
         form: this.$form.createForm(this),
         billTypeList: [
-          { 'key': 'LSCK', 'value': '零售出库' },
-          { 'key': 'LSTH', 'value': '零售退货' },
+          { 'key': 'LSCK', 'value': '销售出库' },
+          { 'key': 'LSTH', 'value': '销售退货' },
           { 'key': 'QGD', 'value': '请购单' },
           { 'key': 'CGDD', 'value': '采购订单' },
           { 'key': 'CGRK', 'value': '采购入库' },

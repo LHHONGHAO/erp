@@ -12,6 +12,7 @@ import com.jsh.erp.datasource.vo.DepotHeadVo4InDetail;
 import com.jsh.erp.datasource.vo.DepotHeadVo4InOutMCount;
 import com.jsh.erp.datasource.vo.DepotHeadVo4List;
 import com.jsh.erp.datasource.vo.DepotHeadVo4StatementAccount;
+import com.jsh.erp.datasource.vo.SaleItemReportVo;
 import com.jsh.erp.service.DepotService;
 import com.jsh.erp.service.DepotHeadService;
 import com.jsh.erp.service.MaterialService;
@@ -253,6 +254,35 @@ public class DepotHeadController extends BaseController {
                     StringUtil.toNull(materialParam), depotList, oId, StringUtil.toNull(number), creator, remark);
             map.put("operNumberTotal", statistic.getOperNumber());
             map.put("allPriceTotal", statistic.getAllPrice());
+            res.code = 200;
+            res.data = map;
+        } catch(Exception e){
+            logger.error(e.getMessage(), e);
+            res.code = 500;
+            res.data = "获取数据失败";
+        }
+        return res;
+    }
+
+    /**
+     * 销售商品明细接口（按单据顺序返回当日已售商品）
+     * @param beginTime
+     * @param endTime
+     * @param request
+     * @return
+     */
+    @GetMapping(value = "/findSaleItemList")
+    @ApiOperation(value = "销售商品明细接口")
+    public BaseResponseInfo findSaleItemList(@RequestParam("beginTime") String beginTime,
+                                             @RequestParam("endTime") String endTime,
+                                             HttpServletRequest request)throws Exception {
+        BaseResponseInfo res = new BaseResponseInfo();
+        Map<String, Object> map = new HashMap<String, Object>();
+        try {
+            beginTime = Tools.parseDayToTime(beginTime, BusinessConstants.DAY_FIRST_TIME);
+            endTime = Tools.parseDayToTime(endTime, BusinessConstants.DAY_LAST_TIME);
+            List<SaleItemReportVo> list = depotHeadService.findSaleItemList(beginTime, endTime);
+            map.put("rows", list);
             res.code = 200;
             res.data = map;
         } catch(Exception e){

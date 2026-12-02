@@ -953,10 +953,9 @@ public class DepotItemService {
                 if(BusinessConstants.SUB_TYPE_PURCHASE.equals(subType)) {
                     materialExtend.setPurchaseDecimal(unitPrice);
                 }
-                if(BusinessConstants.SUB_TYPE_SALES.equals(subType)) {
-                    materialExtend.setWholesaleDecimal(unitPrice);
-                }
-                if(BusinessConstants.SUB_TYPE_RETAIL.equals(subType)) {
+                // 销售与零售统一为销售业务：均按零售价维护商品价格
+                if(BusinessConstants.SUB_TYPE_SALES.equals(subType)
+                        || BusinessConstants.SUB_TYPE_RETAIL.equals(subType)) {
                     materialExtend.setCommodityDecimal(unitPrice);
                 }
                 //其它入库-生产入库的情况更新采购单价

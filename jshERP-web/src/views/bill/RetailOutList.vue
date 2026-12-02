@@ -4,7 +4,7 @@
     <mobile-search-page
       v-if="isNarrowScreen"
       v-model="mobileKeyword"
-      title="零售出库"
+      title="销售出库"
       placeholder="搜索单号 / 会员 / 商品"
       :filter-visible.sync="filterDrawerVisible"
       :filter-groups="mobileFilterGroups"
@@ -198,7 +198,7 @@
         <div class="table-operator"  style="margin-top: 5px">
           <a-button v-if="btnEnableList.indexOf(1)>-1" @click="myHandleAdd" type="primary" icon="plus">新增</a-button>
           <a-button v-if="btnEnableList.indexOf(1)>-1" icon="delete" @click="batchDel">删除</a-button>
-          <a-button v-if="quickBtn.retailBack.indexOf(1)>-1 && btnEnableList.indexOf(1)>-1" icon="share-alt" @click="transferBill('转零售退货', quickBtn.retailBack)">转零售退货</a-button>
+          <a-button v-if="quickBtn.retailBack.indexOf(1)>-1 && btnEnableList.indexOf(1)>-1" icon="share-alt" @click="transferBill('转销售退货', quickBtn.retailBack)">转销售退货</a-button>
           <a-button v-if="checkFlag && btnEnableList.indexOf(2)>-1" icon="check" @click="batchSetStatus(1)">审核</a-button>
           <a-button v-if="checkFlag && btnEnableList.indexOf(7)>-1" icon="stop" @click="batchSetStatus(0)">反审核</a-button>
           <a-button v-if="isShowExcel && btnEnableList.indexOf(3)>-1" icon="download" @click="handleExport">导出</a-button>
@@ -228,7 +228,7 @@
             @expand="onExpand"
             @change="handleTableChange">
             <span slot="action" slot-scope="text, record">
-              <a @click="myHandleDetail(record, '零售出库', prefixNo)">查看</a>
+              <a @click="myHandleDetail(record, '销售出库', prefixNo)">查看</a>
               <a-divider v-if="btnEnableList.indexOf(1)>-1" type="vertical" />
               <a v-if="btnEnableList.indexOf(1)>-1" @click="myHandleEdit(record)">编辑</a>
               <a-divider v-if="btnEnableList.indexOf(1)>-1" type="vertical" />
@@ -318,7 +318,7 @@
           number: "",
           materialParam: "",
           type: "出库",
-          subType: "零售",
+          subType: "销售",
           organId: undefined,
           depotId: undefined,
           creator: undefined,
@@ -480,7 +480,7 @@
       tableAddTotalRow() {
       },
       // ===== 手机端：当日销售单卡片 =====
-      // 加载当日零售出库单（只加载单据主表，商品明细在卡片展开时按需加载）
+      // 加载当日销售出库单（只加载单据主表，商品明细在卡片展开时按需加载）
       loadTodayBills () {
         this.mobileLoading = true
         const day = moment().format('YYYY-MM-DD')
@@ -489,7 +489,7 @@
           pageSize: 100,
           search: JSON.stringify({
             type: '出库',
-            subType: '零售',
+            subType: '销售',
             beginTime: day + ' 00:00:00',
             endTime: day + ' 23:59:59'
           })

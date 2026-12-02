@@ -2,7 +2,7 @@
   <div class="m-home">
     <!-- 数据卡片：一行三列，左右滑动查看更多 -->
     <div class="m-stats">
-      <div class="m-stat-card" v-for="(item, index) in statCards" :key="item.key" :class="'m-stat-card--' + (index % 6)">
+      <div class="m-stat-card" v-for="(item, index) in statCards" :key="item.key" :class="['m-stat-card--' + (index % 6), { 'm-stat-card--link': item.key === 'todaySale' }]" @click="onStatCardClick(item)">
         <div class="m-stat-card__top">
           <span class="m-stat-card__label">{{ item.label }}</span>
           <span class="m-stat-card__icon"><a-icon :type="item.icon" /></span>
@@ -146,6 +146,9 @@
         <a-button type="primary" @click="savePicker">保存</a-button>
       </template>
     </a-modal>
+
+    <!-- 销售报表：点击「今日销售」卡片打开，按当日销售流水卡片展示 -->
+    <sale-report-sheet :visible="saleReportVisible" @close="saleReportVisible = false" />
   </div>
 </template>
 
@@ -154,6 +157,7 @@
   import { mapState } from 'vuex'
   import { getBuyAndSaleStatistics, getCommonPages, saveCommonPages } from '@/api/api'
   import { USER_ID } from '@/store/mutation-types'
+  import SaleReportSheet from '@/components/mobile/SaleReportSheet'
 
   const STORAGE_PREFIX = 'mobile_common_pages_'
   // 常用页面最多 8 个（4 列 × 2 行）
@@ -161,9 +165,12 @@
 
   export default {
     name: 'AnalysisMobile',
+    components: { SaleReportSheet },
     data() {
       return {
         statistics: {},
+        // 销售报表弹层是否打开
+        saleReportVisible: false,
         statCards: [
           { key: 'todaySale', label: '今日销售', icon: 'line-chart' },
           { key: 'todayRetailSale', label: '今日零售', icon: 'shopping-cart' },
@@ -299,6 +306,12 @@
             this.statistics = res.data || {}
           }
         })
+      },
+      // 数据卡片点击：目前仅「今日销售」可打开销售报表
+      onStatCardClick(item) {
+        if (item && item.key === 'todaySale') {
+          this.saleReportVisible = true
+        }
       },
       formatStat(value) {
         if (value === undefined || value === null || value === '') {
@@ -606,6 +619,13 @@
     &--3 { background: linear-gradient(135deg, #a78bfa, #7048e8); }
     &--4 { background: linear-gradient(135deg, #36d1ea, #0b8fb2); }
     &--5 { background: linear-gradient(135deg, #fb9bb3, #e11d48); }
+
+    /* 可点击卡片（今日销售 → 销售报表）：按压反馈 */
+    &--link {
+      cursor: pointer;
+      transition: transform 0.12s ease;
+      &:active { transform: scale(0.97); }
+    }
   }
 
   .m-stat-card__top {

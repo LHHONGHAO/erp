@@ -547,13 +547,13 @@
         } catch (e) { /* 非 JSON 规格值时走兜底 */ }
         return [item.standard, item.model].filter(Boolean).join('/')
       },
-      // 每行实付价格：按实收占单据金额的比例分摊
+      // 每行实际成交金额：按各行金额占本单明细金额合计的比例分摊实际结算金额
       itemSettleAmount (bill, item) {
-        const total = Number(bill.totalPrice) || 0
-        const paid = bill.changeAmount == null ? total : Number(bill.changeAmount)
+        const items = (bill && bill.items) || []
+        const lineSum = items.reduce((sum, it) => sum + (Number(it.allPrice) || 0), 0)
         const amount = Number(item.allPrice) || 0
-        if (total <= 0) return amount.toFixed(2)
-        return (amount * paid / total).toFixed(2)
+        if (lineSum <= 0) return amount.toFixed(2)
+        return (amount * this.billPaidValue(bill) / lineSum).toFixed(2)
       },
       // 单据合计数量（优先取主表数量，明细未展开时也能显示）
       billTotalQty (bill) {
@@ -571,18 +571,24 @@
         const total = items.reduce((sum, item) => sum + (Number(item.allPrice) || 0), 0)
         return total.toFixed(2)
       },
-      // 单据实付价合计
-      billPaidAmount (bill) {
-        const total = Number(this.billRetailAmount(bill)) || 0
-        return (bill.changeAmount == null ? total : Number(bill.changeAmount)).toFixed(2)
+      // 单据实际结算金额：优先取优惠后金额（销售开单写入 discountLastMoney），其次取应收金额，最后取零售价合计
+      billPaidValue (bill) {
+        const last = bill && bill.discountLastMoney
+        if (last != null && last !== '') return Number(last) || 0
+        const change = bill && bill.changeAmount
+        if (change != null && change !== '') return Number(change) || 0
+        return Number(this.billRetailAmount(bill)) || 0
       },
-      // 单据折扣：结算金额 / 零售价合计，按 10 折制显示
+      // 单据实付价合计（与销售开单实际结算金额一致）
+      billPaidAmount (bill) {
+        return this.billPaidValue(bill).toFixed(2)
+      },
+      // 单据折扣：实际结算金额 / 零售价合计，按 10 折制显示（与销售开单一致，保留一位小数）
       billDiscount (bill) {
         const retail = Number(this.billRetailAmount(bill)) || 0
         if (retail <= 0) return '-'
-        const paid = Number(this.billPaidAmount(bill)) || 0
-        const discount = Math.round(paid / retail * 100) / 10
-        return discount + '折'
+        const discount = Math.round(this.billPaidValue(bill) / retail * 100) / 10
+        return discount.toFixed(1) + '折'
       },
       // 单据会员
       billMember (bill) {

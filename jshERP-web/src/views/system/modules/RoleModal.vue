@@ -2,7 +2,7 @@
   <div ref="container">
     <a-modal
       :title="title"
-      :width="800"
+      :width="isMobile() ? '92%' : 800"
       :visible="visible"
       :confirmLoading="confirmLoading"
       :getContainer="() => $refs.container"

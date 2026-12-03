@@ -294,7 +294,6 @@
             })
           }
         }
-        this.initMPropertyShort();
       },
       cmsFailed(err){
         this.$notification[ 'error' ]({
@@ -398,17 +397,6 @@
         }else{
           this.encryptedString = encryptedString;
         }
-      },
-      //加载商品属性
-      initMPropertyShort(){
-        getAction('/materialProperty/getAllList').then((res) => {
-          if(res && res.code === 200){
-            if(res.data) {
-              let thisRows = res.data; //属性列表
-              Vue.ls.set('materialPropertyList', thisRows, 7 * 24 * 60 * 60 * 1000);
-            }
-          }
-        })
       },
       //是否手机/平板等移动终端
       isMobileTerminal() {

@@ -422,6 +422,9 @@ export function replaceAll(text, checker, replacer) {
 export function getMpListShort(thisRows, checker, replacer) {
   let mPropertyListShort = ''
   let anotherNameStr = ''
+  if (!thisRows || thisRows.length === 0) {
+    return mPropertyListShort
+  }
   for (let i = 0; i < thisRows.length; i++) {
     anotherNameStr += thisRows[i].anotherName + ",";
   }

@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jsh.erp.datasource.mappers.EmployeeMapper">
+
+    <resultMap id="EmployeeMap" type="com.jsh.erp.datasource.entities.Employee">
+        <id column="id" jdbcType="BIGINT" property="id" />
+        <result column="emp_no" jdbcType="VARCHAR" property="empNo" />
+        <result column="name" jdbcType="VARCHAR" property="name" />
+        <result column="phone" jdbcType="VARCHAR" property="phone" />
+        <result column="department" jdbcType="VARCHAR" property="department" />
+        <result column="position" jdbcType="VARCHAR" property="position" />
+        <result column="entry_date" jdbcType="VARCHAR" property="entryDate" />
+        <result column="enabled" jdbcType="BIT" property="enabled" />
+        <result column="remark" jdbcType="VARCHAR" property="remark" />
+        <result column="tenant_id" jdbcType="BIGINT" property="tenantId" />
+        <result column="delete_flag" jdbcType="VARCHAR" property="deleteFlag" />
+        <result column="create_time" jdbcType="TIMESTAMP" property="createTime" />
+        <result column="update_time" jdbcType="TIMESTAMP" property="updateTime" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id, emp_no, name, phone, department, position, entry_date, enabled, remark, tenant_id, delete_flag, create_time, update_time
+    </sql>
+
+    <sql id="List_Where">
+        where tenant_id = #{tenantId}
+        and ifnull(delete_flag, '0') != '1'
+        <if test="name != null and name != ''">
+            and name like concat('%', #{name}, '%')
+        </if>
+        <if test="phone != null and phone != ''">
+            and phone like concat('%', #{phone}, '%')
+        </if>
+        <if test="department != null and department != ''">
+            and department like concat('%', #{department}, '%')
+        </if>
+        <if test="enabled != null">
+            and enabled = #{enabled}
+        </if>
+    </sql>
+
+    <select id="selectList" resultMap="EmployeeMap">
+        select <include refid="Base_Column_List" />
+        from jsh_employee
+        <include refid="List_Where" />
+        order by id desc
+        <if test="offset != null and rows != null">
+            limit #{offset}, #{rows}
+        </if>
+    </select>
+
+    <select id="countList" resultType="java.lang.Integer">
+        select count(1) from jsh_employee
+        <include refid="List_Where" />
+    </select>
+
+    <select id="selectById" resultMap="EmployeeMap">
+        select <include refid="Base_Column_List" />
+        from jsh_employee
+        where id = #{id} and tenant_id = #{tenantId}
+        and ifnull(delete_flag, '0') != '1'
+    </select>
+
+    <insert id="insert" parameterType="com.jsh.erp.datasource.entities.Employee"
+            useGeneratedKeys="true" keyProperty="id">
+        insert into jsh_employee
+        (emp_no, name, phone, department, position, entry_date, enabled, remark, tenant_id, delete_flag, create_time, update_time)
+        values
+        (#{empNo}, #{name}, #{phone}, #{department}, #{position}, #{entryDate}, #{enabled}, #{remark}, #{tenantId}, '0', now(), now())
+    </insert>
+
+    <update id="update" parameterType="com.jsh.erp.datasource.entities.Employee">
+        update jsh_employee
+        set emp_no = #{empNo},
+            name = #{name},
+            phone = #{phone},
+            department = #{department},
+            position = #{position},
+            entry_date = #{entryDate},
+            enabled = #{enabled},
+            remark = #{remark},
+            update_time = now()
+        where id = #{id} and tenant_id = #{tenantId}
+    </update>
+
+    <update id="batchDelete">
+        update jsh_employee set delete_flag = '1', update_time = now()
+        where tenant_id = #{tenantId}
+        and id in
+        <foreach collection="ids" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </update>
+
+    <update id="batchSetStatus">
+        update jsh_employee set enabled = #{enabled}, update_time = now()
+        where tenant_id = #{tenantId}
+        and id in
+        <foreach collection="ids" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </update>
+
+    <select id="checkNameExist" resultType="java.lang.Integer">
+        select count(1) from jsh_employee
+        where tenant_id = #{tenantId}
+        and ifnull(delete_flag, '0') != '1'
+        and name = #{name}
+        <if test="id != null and id != 0">
+            and id != #{id}
+        </if>
+    </select>
+
+</mapper>

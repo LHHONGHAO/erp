@@ -56,7 +56,6 @@
         <table tableName="jsh_material_current_stock" domainObjectName="MaterialCurrentStock"></table>
         <table tableName="jsh_material_initial_stock" domainObjectName="MaterialInitialStock"></table>
         <table tableName="jsh_material_category" domainObjectName="MaterialCategory"></table>
-        <table tableName="jsh_material_property" domainObjectName="MaterialProperty"></table>
         <table tableName="jsh_person" domainObjectName="Person"></table>
         <table tableName="jsh_role" domainObjectName="Role"></table>
         <table tableName="jsh_supplier" domainObjectName="Supplier"></table>

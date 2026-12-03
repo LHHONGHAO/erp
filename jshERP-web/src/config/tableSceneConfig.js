@@ -9,7 +9,6 @@ export const DB_TABLES = [
   { table: 'sku_spec', name: 'SKU规格表', role: 'sub' },
   { table: 'jsh_material_category', name: '商品类别', role: 'main' },
   { table: 'jsh_material_attribute', name: '商品属性', role: 'main' },
-  { table: 'jsh_material_property', name: '商品属性设置', role: 'main' },
   { table: 'jsh_material_current_stock', name: '商品库存', role: 'main' },
   { table: 'jsh_material_initial_stock', name: '期初库存', role: 'main' },
   // 单据相关

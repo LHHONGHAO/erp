@@ -35,6 +35,10 @@ const editPerson = (params)=>putAction("/person/update",params);
 const checkPerson = (params)=>getAction("/person/checkIsNameExist",params);
 const getPersonByType = (params)=>getAction("/person/getPersonByType",params);
 const getPersonByNumType = (params)=>getAction("/person/getPersonByNumType",params);
+//员工管理
+const addEmployee = (params)=>postAction("/employee/add",params);
+const editEmployee = (params)=>putAction("/employee/update",params);
+const checkEmployee = (params)=>getAction("/employee/checkIsNameExist",params);
 //账户管理
 const addAccount = (params)=>postAction("/account/add",params);
 const editAccount = (params)=>putAction("/account/update",params);
@@ -50,8 +54,6 @@ const addDepot = (params)=>postAction("/depot/add",params);
 const editDepot = (params)=>putAction("/depot/update",params);
 const checkDepot = (params)=>getAction("/depot/checkIsNameExist",params);
 const getDepotList = ()=>getAction("/depot/getAllList");
-//商品属性
-const addOrUpdateMaterialProperty = (params)=>postAction("/materialProperty/addOrUpdate",params);
 //商品类型
 const queryMaterialCategoryTreeList = (params)=>getAction("/materialCategory/getMaterialCategoryTree",params);
 const queryMaterialCategoryById = (params)=>getAction("/materialCategory/findById",params);
@@ -154,6 +156,9 @@ export {
   checkPerson,
   getPersonByType,
   getPersonByNumType,
+  addEmployee,
+  editEmployee,
+  checkEmployee,
   addAccount,
   editAccount,
   checkAccount,
@@ -166,7 +171,6 @@ export {
   editDepot,
   checkDepot,
   getDepotList,
-  addOrUpdateMaterialProperty,
   queryMaterialCategoryTreeList,
   queryMaterialCategoryById,
   checkMaterialCategory,

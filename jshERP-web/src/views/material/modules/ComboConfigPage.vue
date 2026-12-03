@@ -227,6 +227,12 @@ export default {
   watch: {
     visible(val) {
       if (val) this.loadRecord()
+    },
+    record: {
+      deep: true,
+      handler() {
+        if (this.visible) this.loadRecord()
+      }
     }
   },
   created() {
@@ -254,7 +260,8 @@ export default {
           items: (group.items || []).map(item => this.normalizeItem(item))
         }))
         ;(record.skus || []).forEach(sku => {
-          if (sku.key) this.$set(this.skuPriceMap, sku.key, Number(sku.price) || 0)
+          const key = sku.key || sku.comboKey
+          if (key) this.$set(this.skuPriceMap, key, Number(sku.price) || 0)
         })
       } else {
         this.groups = []

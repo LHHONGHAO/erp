@@ -76,7 +76,8 @@ public class TenantConfig {
             public boolean doFilter(MetaObject metaObject) {
                 MappedStatement ms = SqlParserHelper.getMappedStatement(metaObject);
                 // 最近常选：SQL 内已显式带 tenant_id，跳过租户解析避免重复追加条件
-                if (ms.getId() != null && ms.getId().startsWith("com.jsh.erp.datasource.mappers.GoodsUsageDailyMapper.")) {
+                if (ms.getId() != null && (ms.getId().startsWith("com.jsh.erp.datasource.mappers.GoodsUsageDailyMapper.")
+                        || ms.getId().startsWith("com.jsh.erp.datasource.mappers.ComboMapper."))) {
                     return true;
                 }
                 // 过滤自定义查询此时无租户信息约束出现

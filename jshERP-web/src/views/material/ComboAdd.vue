@@ -1,32 +1,69 @@
 <template>
   <combo-config-page
     :visible="true"
+    :record="record"
     @close="handleClose"
     @ok="handleOk" />
 </template>
 
 <script>
 import ComboConfigPage from './modules/ComboConfigPage'
+import { saveCombo, getComboDetail } from '@/api/combo'
 
 /**
- * 商品信息 -> 新增套餐 子页面
- * 负责页面级导航；套餐表单与商品选择逻辑都在 ComboConfigPage 内。
+ * 商品信息 -> 新增套餐 / 编辑套餐 子页面
  */
 export default {
   name: 'ComboAdd',
   components: { ComboConfigPage },
+  data() {
+    return {
+      record: {},
+      saving: false
+    }
+  },
+  created() {
+    const id = this.$route.query && this.$route.query.id
+    if (id) {
+      this.loadDetail(id)
+    }
+  },
   methods: {
+    loadDetail(id) {
+      getComboDetail({ id }).then(res => {
+        if (res && res.code === 200) {
+          this.record = {
+            id: res.data.info.id,
+            name: res.data.info.name,
+            enabled: res.data.info.enabled,
+            groups: res.data.groups || [],
+            skus: res.data.skus || []
+          }
+        } else {
+          this.$message.error((res && res.message) || '套餐不存在')
+        }
+      }).catch(() => {
+        this.$message.error('套餐加载失败')
+      })
+    },
     handleClose() {
       this.goBack()
     },
     handleOk(payload) {
-      // 套餐保存接口尚未接入，这里先把结果写入会话，保证页面流程可走通。
-      // 接入后端后，将这里替换为 saveCombo(payload) 即可。
-      try {
-        sessionStorage.setItem('comboDraft', JSON.stringify(payload))
-      } catch (e) { /* 忽略 */ }
-      this.$message.success('已生成 ' + payload.skus.length + ' 个套餐SKU')
-      this.goBack()
+      if (this.saving) return
+      this.saving = true
+      saveCombo(payload).then(res => {
+        if (res && res.code === 200) {
+          this.$message.success('套餐保存成功')
+          this.goBack()
+        } else {
+          this.$message.error((res && res.message) || '套餐保存失败')
+        }
+      }).catch(error => {
+        this.$message.error((error && error.message) || '套餐保存失败')
+      }).finally(() => {
+        this.saving = false
+      })
     },
     goBack() {
       if (window.history.length > 1) {

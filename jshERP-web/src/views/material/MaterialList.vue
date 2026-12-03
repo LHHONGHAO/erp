@@ -209,6 +209,7 @@
         <!-- 操作按钮区域 -->
         <div class="table-operator"  style="margin-top: 5px">
           <a-button v-if="btnEnableList.indexOf(1)>-1" @click="handleAdd" type="primary" icon="plus">新增</a-button>
+          <a-button v-if="btnEnableList.indexOf(1)>-1" @click="handleAddCombo" icon="appstore">新增套餐</a-button>
           <a-button v-if="btnEnableList.indexOf(1)>-1" @click="batchDel" icon="delete">删除</a-button>
           <a-button v-if="btnEnableList.indexOf(1)>-1" @click="batchSetStatus(true)" icon="check-square">启用</a-button>
           <a-button v-if="btnEnableList.indexOf(1)>-1" @click="batchSetStatus(false)" icon="close-square">禁用</a-button>
@@ -399,6 +400,7 @@
         const can = this.btnEnableList
         return [
           { key: 'add', icon: 'plus', title: '新增', primary: true, visible: can.indexOf(1) > -1, click: this.handleMobileAdd },
+          { key: 'combo', icon: 'appstore', title: '套餐', visible: can.indexOf(1) > -1, click: this.handleMobileCombo },
           { key: 'delete', icon: 'delete', title: '删除', visible: can.indexOf(1) > -1, click: this.mobileBatchDel },
           { key: 'enable', icon: 'check-square', title: '启用', visible: can.indexOf(1) > -1, click: () => this.mobileBatchSetStatus(true) },
           { key: 'disable', icon: 'close-square', title: '禁用', visible: can.indexOf(1) > -1, click: () => this.mobileBatchSetStatus(false) },
@@ -521,6 +523,13 @@
         sessionStorage.removeItem('materialEditRecord')
         sessionStorage.removeItem('materialEditFrom')
         this.$router.push('/material/material_add')
+      },
+      // 新增套餐：商品信息下的子页面
+      handleMobileCombo: function () {
+        this.$router.push('/material/combo_add')
+      },
+      handleAddCombo: function () {
+        this.$router.push('/material/combo_add')
       },
       handleEdit: function (record) {
         // 手机端：跳转到商品编辑页，加载当前商品及其所有SKU

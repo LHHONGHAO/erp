@@ -113,5 +113,18 @@ export const constantRouterMap = [
       }
     ]
   },
+  {
+    // 商品信息 -> 新增套餐 子页面
+    path: '/material/combo_add',
+    component: TabLayout,
+    children: [
+      {
+        path: '',
+        name: 'ComboAdd',
+        component: () => import(/* webpackChunkName: "material" */ '@/views/material/ComboAdd'),
+        meta: { title: '新增套餐' }
+      }
+    ]
+  },
 
 ]

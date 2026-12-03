@@ -56,6 +56,18 @@ public class DepotItem {
 
     private Long linkId;
 
+    private Long comboId;
+
+    private Long comboSkuId;
+
+    private String comboName;
+
+    private BigDecimal comboPrice;
+
+    private BigDecimal comboQty;
+
+    private String comboGroup;
+
     private Long tenantId;
 
     private String deleteFlag;
@@ -258,6 +270,54 @@ public class DepotItem {
 
     public void setLinkId(Long linkId) {
         this.linkId = linkId;
+    }
+
+    public Long getComboId() {
+        return comboId;
+    }
+
+    public void setComboId(Long comboId) {
+        this.comboId = comboId;
+    }
+
+    public Long getComboSkuId() {
+        return comboSkuId;
+    }
+
+    public void setComboSkuId(Long comboSkuId) {
+        this.comboSkuId = comboSkuId;
+    }
+
+    public String getComboName() {
+        return comboName;
+    }
+
+    public void setComboName(String comboName) {
+        this.comboName = comboName;
+    }
+
+    public BigDecimal getComboPrice() {
+        return comboPrice;
+    }
+
+    public void setComboPrice(BigDecimal comboPrice) {
+        this.comboPrice = comboPrice;
+    }
+
+    public BigDecimal getComboQty() {
+        return comboQty;
+    }
+
+    public void setComboQty(BigDecimal comboQty) {
+        this.comboQty = comboQty;
+    }
+
+    public String getComboGroup() {
+        return comboGroup;
+    }
+
+    public void setComboGroup(String comboGroup) {
+        this.comboGroup = comboGroup;
     }
 
     public Long getTenantId() {

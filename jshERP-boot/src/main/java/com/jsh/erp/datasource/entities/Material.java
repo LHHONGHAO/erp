@@ -71,6 +71,9 @@ public class Material {
 
     private String filler;
 
+    /** 是否套餐商品：0否，1是 */
+    private String isCombo;
+
     private Long tenantId;
 
     private String deleteFlag;
@@ -297,6 +300,14 @@ public class Material {
 
     public void setAttribute(String attribute) {
         this.attribute = attribute == null ? null : attribute.trim();
+    }
+
+    public String getIsCombo() {
+        return isCombo;
+    }
+
+    public void setIsCombo(String isCombo) {
+        this.isCombo = isCombo;
     }
 
     public Long getTenantId() {

@@ -77,4 +77,14 @@ public class ComboController extends BaseController {
         int result = comboService.deleteCombo(id, comboService.getCurrentTenantId(), request);
         return returnStr(objectMap, result);
     }
+
+    @GetMapping(value = "/saleReport")
+    @ApiOperation(value = "套餐销售统计")
+    public TableDataInfo saleReport(@RequestParam(value = "beginTime", required = false) String beginTime,
+                                    @RequestParam(value = "endTime", required = false) String endTime,
+                                    HttpServletRequest request) throws Exception {
+        List<Map<String, Object>> list = comboService.getComboSaleReport(
+                beginTime, endTime, comboService.getCurrentTenantId());
+        return getDataTable(list);
+    }
 }

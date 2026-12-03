@@ -9,6 +9,9 @@ public class Combo {
 
     private Long id;
 
+    /** 套餐对应的商品SPU */
+    private Long materialId;
+
     private String name;
 
     private Boolean enabled;
@@ -25,6 +28,14 @@ public class Combo {
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public Long getMaterialId() {
+        return materialId;
+    }
+
+    public void setMaterialId(Long materialId) {
+        this.materialId = materialId;
     }
 
     public String getName() {

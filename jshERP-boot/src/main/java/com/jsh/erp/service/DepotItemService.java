@@ -64,6 +64,9 @@ public class DepotItemService {
     @Resource
     private LogService logService;
 
+    @Resource
+    private ComboService comboService;
+
     public DepotItem getDepotItem(long id)throws Exception {
         DepotItem result=null;
         try{
@@ -390,6 +393,8 @@ public class DepotItemService {
         deleteDepotItemHeadId(headerId);
         JSONArray rowArr = JSONArray.parseArray(rows);
         if (null != rowArr && rowArr.size()>0) {
+            //销售类单据：套餐SKU行展开为子件SKU行，子件行负责扣减库存
+            rowArr = comboService.expandComboRows(rowArr, depotHead.getType(), depotHead.getSubType());
             //针对组装单、拆卸单校验是否存在组合件和普通子件
             checkAssembleWithMaterialType(rowArr, depotHead.getSubType());
             //校验多行明细当中是否存在重复的序列号
@@ -548,7 +553,8 @@ public class DepotItemService {
                     if(materialExtend.getLowDecimal()!=null) {
                         //零售或销售单价低于最低售价，进行提示
                         if("零售".equals(depotHead.getSubType()) || "销售".equals(depotHead.getSubType())) {
-                            if (unitPrice.compareTo(materialExtend.getLowDecimal()) < 0) {
+                            if (!StringUtil.isExist(rowObj.get("comboId"))
+                                    && unitPrice.compareTo(materialExtend.getLowDecimal()) < 0) {
                                 throw new BusinessRunTimeException(ExceptionConstants.DEPOT_HEAD_UNIT_PRICE_LOW_CODE,
                                         String.format(ExceptionConstants.DEPOT_HEAD_UNIT_PRICE_LOW_MSG, barCode));
                             }
@@ -615,6 +621,14 @@ public class DepotItemService {
                 }
                 if (StringUtil.isExist(rowObj.get("mType"))) {
                     depotItem.setMaterialType(rowObj.getString("mType"));
+                }
+                if (StringUtil.isExist(rowObj.get("comboId"))) {
+                    depotItem.setComboId(rowObj.getLong("comboId"));
+                    depotItem.setComboSkuId(rowObj.getLong("comboSkuId"));
+                    depotItem.setComboName(rowObj.getString("comboName"));
+                    depotItem.setComboPrice(rowObj.getBigDecimal("comboPrice"));
+                    depotItem.setComboQty(rowObj.getBigDecimal("comboQty"));
+                    depotItem.setComboGroup(rowObj.getString("comboGroup"));
                 }
                 if (StringUtil.isExist(rowObj.get("remark"))) {
                     depotItem.setRemark(rowObj.getString("remark"));

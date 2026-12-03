@@ -13,6 +13,9 @@ public class ComboSku {
 
     private Long comboId;
 
+    /** 套餐SKU对应的sku表主键 */
+    private Long skuId;
+
     /** 组合键：分组序号:skuId，用于回显价格 */
     private String comboKey;
 
@@ -49,6 +52,14 @@ public class ComboSku {
 
     public void setComboId(Long comboId) {
         this.comboId = comboId;
+    }
+
+    public Long getSkuId() {
+        return skuId;
+    }
+
+    public void setSkuId(Long skuId) {
+        this.skuId = skuId;
     }
 
     public String getComboKey() {

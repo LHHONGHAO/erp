@@ -2,13 +2,18 @@ package com.jsh.erp.service;
 
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
+import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.datasource.entities.Combo;
 import com.jsh.erp.datasource.entities.ComboGroup;
 import com.jsh.erp.datasource.entities.ComboGroupItem;
 import com.jsh.erp.datasource.entities.ComboSku;
 import com.jsh.erp.datasource.entities.ComboSkuItem;
+import com.jsh.erp.datasource.entities.Material;
+import com.jsh.erp.datasource.entities.Sku;
 import com.jsh.erp.datasource.entities.User;
 import com.jsh.erp.datasource.mappers.ComboMapper;
+import com.jsh.erp.datasource.mappers.SkuMapper;
+import com.jsh.erp.exception.BusinessRunTimeException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -19,11 +24,17 @@ import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
 import javax.sql.DataSource;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 套餐 Service
@@ -36,6 +47,9 @@ public class ComboService {
 
     @Resource
     private ComboMapper comboMapper;
+
+    @Resource
+    private SkuMapper skuMapper;
 
     @Resource
     private UserService userService;
@@ -111,6 +125,52 @@ public class ComboService {
                 "`delete_flag` varchar(1) DEFAULT '0' COMMENT '删除标记'," +
                 "PRIMARY KEY (`id`), KEY `idx_combo_sku_item` (`combo_sku_id`), KEY `idx_combo_sku_item_combo` (`combo_id`)" +
                 ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='套餐SKU子件映射'");
+
+        ensureColumn("jsh_combo", "material_id",
+                "ALTER TABLE `jsh_combo` ADD COLUMN `material_id` bigint DEFAULT NULL COMMENT '套餐商品SPU' AFTER `id`");
+        ensureColumn("jsh_combo_sku", "sku_id",
+                "ALTER TABLE `jsh_combo_sku` ADD COLUMN `sku_id` bigint DEFAULT NULL COMMENT 'sku表主键' AFTER `combo_id`");
+        ensureColumn("jsh_material", "is_combo",
+                "ALTER TABLE `jsh_material` ADD COLUMN `is_combo` varchar(1) DEFAULT '0' COMMENT '是否套餐商品'");
+        ensureColumn("jsh_depot_item", "combo_id",
+                "ALTER TABLE `jsh_depot_item` ADD COLUMN `combo_id` bigint DEFAULT NULL COMMENT '套餐ID'");
+        ensureColumn("jsh_depot_item", "combo_sku_id",
+                "ALTER TABLE `jsh_depot_item` ADD COLUMN `combo_sku_id` bigint DEFAULT NULL COMMENT '套餐SKU ID'");
+        ensureColumn("jsh_depot_item", "combo_name",
+                "ALTER TABLE `jsh_depot_item` ADD COLUMN `combo_name` varchar(255) DEFAULT NULL COMMENT '套餐名称快照'");
+        ensureColumn("jsh_depot_item", "combo_price",
+                "ALTER TABLE `jsh_depot_item` ADD COLUMN `combo_price` decimal(24,6) DEFAULT NULL COMMENT '整包成交价'");
+        ensureColumn("jsh_depot_item", "combo_qty",
+                "ALTER TABLE `jsh_depot_item` ADD COLUMN `combo_qty` decimal(24,6) DEFAULT NULL COMMENT '套餐数量'");
+        ensureColumn("jsh_depot_item", "combo_group",
+                "ALTER TABLE `jsh_depot_item` ADD COLUMN `combo_group` varchar(100) DEFAULT NULL COMMENT '套餐行分组'");
+    }
+
+    private void ensureColumn(String table, String column, String alterSql) {
+        if (hasColumn(table, column)) {
+            return;
+        }
+        try (Connection conn = dataSource.getConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute(alterSql);
+            logger.info("已补充列: {}.{}", table, column);
+        } catch (Exception e) {
+            logger.error("补充列失败: {}.{} - {}", table, column, e.getMessage());
+        }
+    }
+
+    private boolean hasColumn(String table, String column) {
+        String sql = "SELECT COUNT(*) FROM information_schema.COLUMNS " +
+                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?";
+        try (Connection conn = dataSource.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, table);
+            ps.setString(2, column);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getInt(1) > 0;
+            }
+        } catch (Exception e) {
+            logger.error("检查列失败: {}.{} - {}", table, column, e.getMessage());
+            return false;
+        }
     }
 
     private void execute(String sql) {
@@ -141,6 +201,8 @@ public class ComboService {
         Long id = obj.getLong("id");
         boolean isNew = id == null;
 
+        Long materialId = null;
+        List<ComboSku> oldSkus = new ArrayList<>();
         if (isNew) {
             Combo combo = new Combo();
             combo.setName(name);
@@ -149,8 +211,15 @@ public class ComboService {
             comboMapper.insertCombo(combo);
             id = combo.getId();
         } else {
+            Combo existing = comboMapper.selectCombo(id, tenantId);
+            if (existing == null) {
+                throw new Exception("套餐不存在或无权修改");
+            }
+            materialId = existing.getMaterialId();
+            oldSkus = comboMapper.selectSkus(id, tenantId);
             Combo combo = new Combo();
             combo.setId(id);
+            combo.setMaterialId(materialId);
             combo.setName(name);
             combo.setEnabled(enabled);
             combo.setTenantId(tenantId);
@@ -162,6 +231,7 @@ public class ComboService {
             comboMapper.deleteSkusByComboId(id, tenantId);
             comboMapper.deleteSkuItemsByComboId(id, tenantId);
         }
+        materialId = syncComboMaterial(id, materialId, name, enabled, tenantId);
 
         JSONArray groups = obj.getJSONArray("groups");
         if (groups == null || groups.isEmpty()) {
@@ -184,16 +254,16 @@ public class ComboService {
 
             for (int j = 0; j < items.size(); j++) {
                 JSONObject itemJson = items.getJSONObject(j);
-                Long materialId = itemJson.getLong("materialId");
-                Long skuId = itemJson.getLong("skuId");
-                if (materialId == null || skuId == null) {
+                Long itemMaterialId = itemJson.getLong("materialId");
+                Long itemSkuId = itemJson.getLong("skuId");
+                if (itemMaterialId == null || itemSkuId == null) {
                     throw new Exception("套餐商品缺少商品或SKU信息");
                 }
                 ComboGroupItem item = new ComboGroupItem();
                 item.setComboId(id);
                 item.setGroupId(group.getId());
-                item.setMaterialId(materialId);
-                item.setSkuId(skuId);
+                item.setMaterialId(itemMaterialId);
+                item.setSkuId(itemSkuId);
                 item.setQty(itemJson.getBigDecimal("qty") == null ? BigDecimal.ONE : itemJson.getBigDecimal("qty"));
                 item.setSortNo(j);
                 item.setTenantId(tenantId);
@@ -205,20 +275,59 @@ public class ComboService {
         if (skus == null || skus.isEmpty()) {
             throw new Exception("套餐SKU不能为空");
         }
+        Map<String, ComboSku> oldSkuByKey = new HashMap<>();
+        for (ComboSku oldSku : oldSkus) {
+            if (oldSku.getComboKey() != null) {
+                oldSkuByKey.put(oldSku.getComboKey(), oldSku);
+            }
+        }
+        Set<Long> reusedSkuIds = new HashSet<>();
         for (int i = 0; i < skus.size(); i++) {
             JSONObject skuJson = skus.getJSONObject(i);
             BigDecimal price = skuJson.getBigDecimal("price");
             if (price == null || price.compareTo(BigDecimal.ZERO) <= 0) {
                 throw new Exception("套餐SKU价格必须大于0");
             }
+            String comboKey = truncate(skuJson.getString("key"), 500);
+            String skuName = truncate(skuJson.getString("name"), 255);
+            String specSummary = truncate(skuJson.getString("spec"), 500);
+            String headImage = truncate(skuJson.getString("headImage"), 1000);
+            String skuCode = truncate(skuJson.getString("code"), 50);
+            if (skuCode == null || skuCode.trim().isEmpty()) {
+                skuCode = "TC" + id + "-" + (i + 1);
+            }
+            ComboSku oldSku = comboKey == null ? null : oldSkuByKey.get(comboKey);
+            Long skuRowId = oldSku == null ? null : oldSku.getSkuId();
+            skuCode = ensureUniqueSkuCode(skuCode, id, tenantId, skuRowId);
+
+            Sku skuRow = new Sku();
+            skuRow.setId(skuRowId);
+            skuRow.setSpuId(materialId);
+            skuRow.setSkuCode(skuCode);
+            skuRow.setSkuName(skuName == null ? name : skuName);
+            skuRow.setSpecJson(buildSpecJson(specSummary));
+            skuRow.setSpecSummary(specSummary == null ? "" : specSummary);
+            skuRow.setCommodityDecimal(price);
+            skuRow.setImageUrl(truncate(headImage, 500));
+            skuRow.setDefaultFlag(i == 0 ? "1" : "0");
+            skuRow.setTenantId(tenantId);
+            if (skuRowId == null) {
+                skuMapper.insert(skuRow);
+                skuRowId = skuRow.getId();
+            } else {
+                comboMapper.reviveSku(skuRow);
+            }
+            reusedSkuIds.add(skuRowId);
+
             ComboSku sku = new ComboSku();
             sku.setComboId(id);
-            sku.setComboKey(truncate(skuJson.getString("key"), 500));
-            sku.setSkuCode(truncate(skuJson.getString("code"), 50));
-            sku.setSkuName(truncate(skuJson.getString("name"), 255));
-            sku.setSpecSummary(truncate(skuJson.getString("spec"), 500));
+            sku.setSkuId(skuRowId);
+            sku.setComboKey(comboKey);
+            sku.setSkuCode(skuCode);
+            sku.setSkuName(skuName);
+            sku.setSpecSummary(specSummary);
             sku.setPrice(price);
-            sku.setHeadImage(truncate(skuJson.getString("headImage"), 1000));
+            sku.setHeadImage(headImage);
             sku.setSortNo(i);
             sku.setTenantId(tenantId);
             comboMapper.insertSku(sku);
@@ -229,19 +338,24 @@ public class ComboService {
             }
             for (int j = 0; j < items.size(); j++) {
                 JSONObject itemJson = items.getJSONObject(j);
-                Long materialId = itemJson.getLong("materialId");
-                Long skuId = itemJson.getLong("skuId");
-                if (materialId == null || skuId == null) {
+                Long itemMaterialId = itemJson.getLong("materialId");
+                Long itemSkuId = itemJson.getLong("skuId");
+                if (itemMaterialId == null || itemSkuId == null) {
                     throw new Exception("套餐SKU缺少子件信息");
                 }
                 ComboSkuItem item = new ComboSkuItem();
                 item.setComboId(id);
                 item.setComboSkuId(sku.getId());
-                item.setMaterialId(materialId);
-                item.setSkuId(skuId);
+                item.setMaterialId(itemMaterialId);
+                item.setSkuId(itemSkuId);
                 item.setQty(itemJson.getBigDecimal("qty") == null ? BigDecimal.ONE : itemJson.getBigDecimal("qty"));
                 item.setTenantId(tenantId);
                 comboMapper.insertSkuItem(item);
+            }
+        }
+        for (ComboSku oldSku : oldSkus) {
+            if (oldSku.getSkuId() != null && !reusedSkuIds.contains(oldSku.getSkuId())) {
+                comboMapper.softDeleteSku(oldSku.getSkuId(), tenantId);
             }
         }
 
@@ -253,11 +367,181 @@ public class ComboService {
         return comboMapper.selectComboList(tenantId, name);
     }
 
+    public List<Map<String, Object>> getComboSaleReport(String beginTime, String endTime, Long tenantId) {
+        return comboMapper.selectComboSaleReport(tenantId, beginTime, endTime);
+    }
+
     private String truncate(String value, int maxLength) {
         if (value == null || value.length() <= maxLength) {
             return value;
         }
         return value.substring(0, maxLength);
+    }
+
+    private Long syncComboMaterial(Long comboId, Long materialId, String name, Boolean enabled, Long tenantId) {
+        if (materialId == null) {
+            Material material = new Material();
+            material.setName(truncate(name, 100));
+            material.setUnit("套");
+            material.setTenantId(tenantId);
+            comboMapper.insertComboMaterial(material);
+            materialId = material.getId();
+            comboMapper.updateComboMaterialId(comboId, materialId, tenantId);
+        } else {
+            Material material = new Material();
+            material.setId(materialId);
+            material.setName(truncate(name, 100));
+            material.setEnabled(enabled);
+            material.setTenantId(tenantId);
+            comboMapper.updateComboMaterial(material);
+        }
+        return materialId;
+    }
+
+    private String ensureUniqueSkuCode(String code, Long comboId, Long tenantId, Long excludeSkuId) {
+        String base = truncate(code, 50);
+        if (comboMapper.countActiveSkuCode(base, tenantId, excludeSkuId) == 0) {
+            return base;
+        }
+        int suffixNo = 1;
+        while (true) {
+            String suffix = "-" + comboId + (suffixNo == 1 ? "" : "-" + suffixNo);
+            String candidate = truncate(base, 50 - suffix.length()) + suffix;
+            if (comboMapper.countActiveSkuCode(candidate, tenantId, excludeSkuId) == 0) {
+                return candidate;
+            }
+            suffixNo++;
+        }
+    }
+
+    private String buildSpecJson(String specSummary) {
+        JSONArray arr = new JSONArray();
+        if (specSummary != null && !specSummary.trim().isEmpty()) {
+            JSONObject spec = new JSONObject();
+            spec.put("name", "规格");
+            spec.put("value", specSummary);
+            arr.add(spec);
+        }
+        return arr.toJSONString();
+    }
+
+    private BigDecimal toBigDecimal(Object value) {
+        if (value == null) {
+            return BigDecimal.ZERO;
+        }
+        if (value instanceof BigDecimal) {
+            return (BigDecimal) value;
+        }
+        return new BigDecimal(value.toString());
+    }
+
+    /**
+     * 销售单保存前，把套餐SKU行展开成子件SKU行。
+     * 子件行负责扣库存，同时携带套餐信息用于报表分组。
+     */
+    public JSONArray expandComboRows(JSONArray rowArr, String type, String subType) throws Exception {
+        Long tenantId = getCurrentTenantId();
+        boolean saleBill = BusinessConstants.SUB_TYPE_SALES.equals(subType)
+                || BusinessConstants.SUB_TYPE_RETAIL.equals(subType)
+                || BusinessConstants.SUB_TYPE_SALES_RETURN.equals(subType)
+                || BusinessConstants.SUB_TYPE_RETAIL_RETURN.equals(subType);
+        JSONArray result = new JSONArray();
+        for (int i = 0; i < rowArr.size(); i++) {
+            JSONObject row = rowArr.getJSONObject(i);
+            Long skuId = row.getLong("meId");
+            ComboSku combo = skuId == null ? null : comboMapper.selectComboSkuBySkuId(skuId, tenantId);
+            if (combo == null) {
+                String skuCode = row.getString("skuCode");
+                if (skuCode != null && !skuCode.trim().isEmpty()) {
+                    combo = comboMapper.selectComboSkuByCode(skuCode, tenantId);
+                }
+            }
+            if (combo == null) {
+                result.add(row);
+                continue;
+            }
+            if (!saleBill) {
+                throw new BusinessRunTimeException(500, "套餐商品只能用于销售出库、零售出库及对应退货单");
+            }
+            result.addAll(expandComboRow(row, combo, tenantId, i));
+        }
+        return result;
+    }
+
+    private JSONArray expandComboRow(JSONObject row, ComboSku combo, Long tenantId, int rowIndex) throws Exception {
+        List<Map<String, Object>> items = comboMapper.selectSkuItemDetails(combo.getId(), tenantId);
+        if (items == null || items.isEmpty()) {
+            throw new BusinessRunTimeException(500, "套餐「" + combo.getSkuName() + "」没有配置子件");
+        }
+        BigDecimal comboQty = row.getBigDecimal("operNumber");
+        if (comboQty == null) {
+            comboQty = BigDecimal.ONE;
+        }
+        BigDecimal comboAmount = row.getBigDecimal("allPrice");
+        if (comboAmount == null) {
+            BigDecimal unitPrice = row.getBigDecimal("unitPrice");
+            if (unitPrice == null) {
+                unitPrice = combo.getPrice() == null ? BigDecimal.ZERO : combo.getPrice();
+            }
+            comboAmount = unitPrice.multiply(comboQty);
+        }
+
+        List<BigDecimal> weights = new ArrayList<>();
+        BigDecimal totalWeight = BigDecimal.ZERO;
+        for (Map<String, Object> item : items) {
+            BigDecimal qty = toBigDecimal(item.get("qty"));
+            BigDecimal retailPrice = toBigDecimal(item.get("retailPrice"));
+            BigDecimal weight = retailPrice.multiply(qty);
+            if (weight.compareTo(BigDecimal.ZERO) <= 0) {
+                weight = qty;
+            }
+            if (weight.compareTo(BigDecimal.ZERO) <= 0) {
+                weight = BigDecimal.ONE;
+            }
+            weights.add(weight);
+            totalWeight = totalWeight.add(weight);
+        }
+
+        JSONArray children = new JSONArray();
+        BigDecimal allocated = BigDecimal.ZERO;
+        String comboGroup = combo.getId() + "-" + rowIndex;
+        for (int k = 0; k < items.size(); k++) {
+            Map<String, Object> item = items.get(k);
+            BigDecimal itemQty = comboQty.multiply(toBigDecimal(item.get("qty")));
+            BigDecimal amount;
+            if (k == items.size() - 1) {
+                amount = comboAmount.subtract(allocated).setScale(2, RoundingMode.HALF_UP);
+            } else {
+                amount = comboAmount.multiply(weights.get(k))
+                        .divide(totalWeight, 2, RoundingMode.HALF_UP);
+                allocated = allocated.add(amount);
+            }
+            BigDecimal unitPrice = itemQty.compareTo(BigDecimal.ZERO) == 0
+                    ? BigDecimal.ZERO
+                    : amount.divide(itemQty, 6, RoundingMode.HALF_UP);
+
+            JSONObject child = new JSONObject();
+            child.put("barCode", item.get("barCode"));
+            child.put("skuCode", item.get("skuCode"));
+            child.put("sku", item.get("sku"));
+            child.put("unit", item.get("unit"));
+            child.put("operNumber", itemQty);
+            child.put("unitPrice", unitPrice);
+            child.put("allPrice", amount);
+            child.put("depotId", row.get("depotId"));
+            child.put("taxRate", row.get("taxRate"));
+            child.put("comboId", combo.getComboId());
+            child.put("comboSkuId", combo.getId());
+            child.put("comboName", combo.getSkuName());
+            child.put("comboPrice", combo.getPrice());
+            child.put("comboQty", comboQty);
+            child.put("comboGroup", comboGroup);
+            if (row.get("remark") != null) {
+                child.put("remark", row.get("remark"));
+            }
+            children.add(child);
+        }
+        return children;
     }
 
     public Map<String, Object> getDetail(Long id, Long tenantId) {

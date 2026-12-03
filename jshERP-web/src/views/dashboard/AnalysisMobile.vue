@@ -2,13 +2,13 @@
   <div class="m-home">
     <!-- 数据卡片：一行三列，左右滑动查看更多 -->
     <div class="m-stats">
-      <div class="m-stat-card" v-for="(item, index) in statCards" :key="item.key" :class="['m-stat-card--' + (index % 6), { 'm-stat-card--link': item.key === 'todaySale' }]" @click="onStatCardClick(item)">
+      <div class="m-stat-card" v-for="(item, index) in statCards" :key="item.key" :class="['m-stat-card--' + (item.color !== undefined ? item.color : (index % 6)), { 'm-stat-card--link': item.key === 'todaySale' || item.key === 'stockWarning' }]" @click="onStatCardClick(item)">
         <div class="m-stat-card__top">
           <span class="m-stat-card__label">{{ item.label }}</span>
           <span class="m-stat-card__icon"><a-icon :type="item.icon" /></span>
         </div>
-        <div class="m-stat-card__value">{{ formatStat(statistics[item.key]) }}</div>
-        <div class="m-stat-card__unit">元</div>
+        <div class="m-stat-card__value">{{ item.key === 'stockWarning' ? formatCount(statistics[item.key]) : formatStat(statistics[item.key]) }}</div>
+        <div class="m-stat-card__unit">{{ item.unit || '元' }}</div>
       </div>
     </div>
 
@@ -156,6 +156,7 @@
   import Vue from 'vue'
   import { mapState } from 'vuex'
   import { getBuyAndSaleStatistics, getCommonPages, saveCommonPages } from '@/api/api'
+  import { getAction } from '@/api/manage'
   import { USER_ID } from '@/store/mutation-types'
   import SaleReportSheet from '@/components/mobile/SaleReportSheet'
 
@@ -172,14 +173,9 @@
         // 销售报表弹层是否打开
         saleReportVisible: false,
         statCards: [
-          { key: 'todaySale', label: '今日销售', icon: 'line-chart' },
-          { key: 'todayBuy', label: '今日采购', icon: 'inbox' },
-          { key: 'monthSale', label: '本月销售', icon: 'bar-chart' },
-          { key: 'monthBuy', label: '本月采购', icon: 'import' },
-          { key: 'yesterdaySale', label: '昨日销售', icon: 'area-chart' },
-          { key: 'yesterdayBuy', label: '昨日采购', icon: 'export' },
-          { key: 'yearSale', label: '今年销售', icon: 'fund' },
-          { key: 'yearBuy', label: '今年采购', icon: 'database' }
+          { key: 'stockWarning', label: '库存预警', icon: 'alert', unit: '项', color: 5 },
+          { key: 'todaySale', label: '今日销售', icon: 'line-chart', unit: '元', color: 0 },
+          { key: 'todayBuy', label: '今日采购', icon: 'inbox', unit: '元', color: 1 }
         ],
         commonPages: [],
         savedPages: [],
@@ -262,6 +258,11 @@
         let userId = Vue.ls.get(USER_ID) || 'anonymous'
         return STORAGE_PREFIX + userId
       },
+      // 库存预警菜单页，用于首页预警卡片跳转
+      stockWarningPage() {
+        return this.allPages.find(item => item.text === '库存预警') ||
+          this.allPages.find(item => (item.text || '').indexOf('库存预警') > -1)
+      },
       // 固定展示在常用页面上方的入口，按菜单名称匹配，菜单无此页面时自动隐藏
       fixedEntries() {
         let defs = [
@@ -289,6 +290,7 @@
       this.savedPages = this.getCachedPages()
       this.commonPages = this.savedPages
       this.initStatistics()
+      this.initStockWarning()
       this.initCommonPages()
     },
     methods: {
@@ -303,11 +305,40 @@
           }
         })
       },
-      // 数据卡片点击：目前仅「今日销售」可打开销售报表
+      initStockWarning() {
+        getAction('/depotItem/findStockWarningCount', {
+          currentPage: 1,
+          pageSize: 1,
+          materialParam: '',
+          mpList: ''
+        }).then(res => {
+          if (res && res.code === 200 && res.data) {
+            this.$set(this.statistics, 'stockWarning', res.data.total || 0)
+          }
+        }).catch(() => {})
+      },
+      // 数据卡片点击：今日销售打开销售报表，库存预警打开预警页面
       onStatCardClick(item) {
-        if (item && item.key === 'todaySale') {
-          this.saleReportVisible = true
+        if (!item) {
+          return
         }
+        if (item.key === 'todaySale') {
+          this.saleReportVisible = true
+          return
+        }
+        if (item.key === 'stockWarning') {
+          if (this.stockWarningPage) {
+            this.openPage(this.stockWarningPage)
+          } else {
+            this.$router.push('/report/stockWarningReport').catch(() => {})
+          }
+        }
+      },
+      formatCount(value) {
+        if (value === undefined || value === null || value === '') {
+          return '—'
+        }
+        return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
       },
       formatStat(value) {
         if (value === undefined || value === null || value === '') {

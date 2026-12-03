@@ -88,6 +88,8 @@
         <result column="current_number" jdbcType="DECIMAL" property="currentNumber" />
         <result column="low_safe_stock" jdbcType="DECIMAL" property="lowSafeStock" />
         <result column="high_safe_stock" jdbcType="DECIMAL" property="highSafeStock" />
+        <result column="enabled" jdbcType="BIT" property="enabled" />
+        <result column="imgName" jdbcType="VARCHAR" property="imgName" />
     </resultMap>
 
     <resultMap id="stockMap" type="com.jsh.erp.datasource.vo.DepotItemVo4Stock">
@@ -923,20 +925,30 @@
 
     <select id="findStockWarningCount" parameterType="com.jsh.erp.datasource.entities.DepotItemExample" resultMap="ResultStockWarningCount">
         select m.id MId, m.name MName, m.bar_code, m.mfrs MMfrs, m.brand,
+        m.standard MStandard, m.model MModel, m.enabled,
         m.other_field1 MOtherField1,m.other_field2 MOtherField2,m.other_field3 MOtherField3,d.name depotName,
         m.unit MaterialUnit, m.unit unit_name,mcs.current_number,
-        mis.low_safe_stock, mis.high_safe_stock
+        mis.low_safe_stock, mis.high_safe_stock,
+        coalesce((select ss.image_url from sku_spec ss
+                join sku s on s.id = ss.sku_id
+                where s.spu_id = m.id and s.deleted_at is null
+                  and ss.image_url is not null and ss.image_url != '' limit 1),
+                 (select me2.image_url from sku me2
+                where me2.spu_id = m.id and me2.deleted_at is null
+                  and me2.image_url is not null and me2.image_url != ''
+                order by me2.default_flag desc, me2.id limit 1)) as imgName
         from jsh_material m
         left join sku me on me.spu_id=m.id and me.deleted_at is null
         left join jsh_material_initial_stock mis on mis.material_id=m.id and ifnull(mis.delete_Flag,'0') !='1'
         left join jsh_material_current_stock mcs on mcs.material_id=m.id and ifnull(mcs.delete_Flag,'0') !='1'
 
-        left join jsh_depot d on d.id=mis.depot_id and ifnull(u.delete_flag,'0') !='1'
+        left join jsh_depot d on d.id=mis.depot_id and ifnull(d.delete_flag,'0') !='1'
         where 1=1
         and me.default_flag=1
         and ifnull(m.delete_flag,'0') !='1'
         and mis.depot_id=mcs.depot_id
         and ((ifnull(mis.low_safe_stock,0)!=0 and mcs.current_number &lt; ifnull(mis.low_safe_stock,0))
+            or (ifnull(mis.low_safe_stock,0)=0 and ifnull(mcs.current_number,0) &lt; 3)
             or (ifnull(mis.high_safe_stock,0)!=0 and mcs.current_number > ifnull(mis.high_safe_stock,0)))
         <if test="materialParam != null and materialParam !=''">
             <bind name="bindKey" value="'%'+materialParam+'%'"/>
@@ -969,12 +981,13 @@
         left join jsh_material_initial_stock mis on mis.material_id=m.id and ifnull(mis.delete_Flag,'0') !='1'
         left join jsh_material_current_stock mcs on mcs.material_id=m.id and ifnull(mcs.delete_Flag,'0') !='1'
 
-        left join jsh_depot d on d.id=mis.depot_id and ifnull(u.delete_flag,'0') !='1'
+        left join jsh_depot d on d.id=mis.depot_id and ifnull(d.delete_flag,'0') !='1'
         where 1=1
         and me.default_flag=1
         and ifnull(m.delete_flag,'0') !='1'
         and mis.depot_id=mcs.depot_id
         and ((ifnull(mis.low_safe_stock,0)!=0 and mcs.current_number &lt; ifnull(mis.low_safe_stock,0))
+            or (ifnull(mis.low_safe_stock,0)=0 and ifnull(mcs.current_number,0) &lt; 3)
             or (ifnull(mis.high_safe_stock,0)!=0 and mcs.current_number > ifnull(mis.high_safe_stock,0)))
         <if test="materialParam != null and materialParam !=''">
             <bind name="bindKey" value="'%'+materialParam+'%'"/>

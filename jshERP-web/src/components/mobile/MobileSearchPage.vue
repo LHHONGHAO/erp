@@ -22,6 +22,7 @@
       :auto-scan-close="autoScanClose"
       :filter-visible="filterVisible"
       :filter-groups="filterGroups"
+      :show-filter="showFilter"
       :left-hand="leftHand"
       :show-hand-switch="showHandSwitch"
       :scroll-body="scrollBody"
@@ -89,6 +90,11 @@ export default {
     filterGroups: {
       type: Array,
       default: () => []
+    },
+    /** 是否显示搜索胶囊上的筛选按钮（页面无筛选条件时置 false） */
+    showFilter: {
+      type: Boolean,
+      default: true
     },
     /** 左右手布局，支持 .sync */
     leftHand: {

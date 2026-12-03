@@ -1,6 +1,90 @@
 <!-- gitee 7 5 2 7 1 8 9 2 0 -->
 <template>
-  <a-row :gutter="24">
+  <!-- ==================== 手机端：库存预警（标准信息搜索页面） ==================== -->
+  <mobile-search-page
+    v-if="isNarrowScreen"
+    v-model="mobileKeyword"
+    title="库存预警"
+    placeholder="搜索商品名称 / 规格 / 条码"
+    :show-filter="false"
+    scroll-body
+    @back="$router.back()"
+    @camera="ocrVisible = true">
+
+    <template #actions>
+      <mobile-header-actions :actions="mobileHeaderActions" />
+    </template>
+
+    <!-- 已选件数：点击采购后累加 -->
+    <template #float-extra>
+      <div class="msearch-entry" :class="{ 'is-active': mobileSelectedCount > 0 }" @click="onMobileSelectedClick">
+        <span>已选</span>
+        <span class="msearch-entry__badge">{{ mobileSelectedCount }}</span>
+      </div>
+    </template>
+
+    <div class="sw-mobile">
+      <div class="sw-summary">
+        <span>共 <b>{{ mobileList.length }}</b> 项低于预警库存</span>
+        <span class="sw-summary__rule"><i></i>未设置最低库存按 3 预警</span>
+      </div>
+
+      <div class="sw-list">
+        <div
+          v-for="item in mobileList"
+          :key="item._key"
+          class="sw-card"
+          :class="{ 'is-disabled': isMobileDisabled(item) }">
+          <div class="sw-card__head">
+            <div class="sw-card__thumb">
+              <img v-if="item.imgName" :src="thumbSrc(item.imgName)" alt="" />
+              <a-icon v-else type="picture" class="sw-card__thumb-icon" />
+            </div>
+            <div class="sw-card__main">
+              <div class="sw-card__name-row">
+                <span class="sw-card__name">{{ item.mname }}</span>
+                <span v-if="isMobileDisabled(item)" class="sw-card__off">已停用</span>
+                <span v-if="item.depotName" class="sw-card__depot">{{ item.depotName }}</span>
+              </div>
+              <div v-if="mobileSpec(item)" class="sw-card__spec">{{ mobileSpec(item) }}</div>
+              <div v-if="item.barCode" class="sw-card__code">{{ item.barCode }}</div>
+            </div>
+          </div>
+          <div class="sw-card__stock-row">
+            <div class="sw-card__stock">
+              <span class="sw-card__stock-label">当前库存</span>
+              <b class="sw-card__stock-value">{{ formatNumber(item.currentNumber) }}</b>
+              <small v-if="item.materialUnit">{{ item.materialUnit }}</small>
+            </div>
+            <div class="sw-card__actions">
+              <button
+                class="sw-btn sw-btn--disable"
+                :class="{ 'is-active': isMobileDisabled(item) }"
+                @click.stop="toggleMobileDisabled(item)">停用</button>
+              <button
+                class="sw-btn sw-btn--buy"
+                :disabled="buyingKey === item._key"
+                @click.stop="onMobileBuy(item)">{{ buyingKey === item._key ? '已加入' : '采购' }}</button>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="mobileLoading" class="sw-state">加载中…</div>
+        <div v-else-if="!mobileList.length" class="sw-state">没有匹配的库存预警商品</div>
+      </div>
+    </div>
+
+    <template #overlay>
+      <ocr-recognize-modal
+        :visible="ocrVisible"
+        :extractOnly="true"
+        @ok="onOcrOk"
+        @cancel="ocrVisible = false" />
+    </template>
+  </mobile-search-page>
+
+  <!-- ==================== 电脑端布局（保持原样） ==================== -->
+  <a-row v-else :gutter="24">
     <a-col :md="24">
       <a-card :style="cardStyle" :bordered="false">
         <!-- 查询区域 -->
@@ -110,15 +194,21 @@
 <script>
   import { JeecgListMixin } from '@/mixins/JeecgListMixin'
   import JEllipsis from '@/components/jeecg/JEllipsis'
-  import {getAction} from '@/api/manage'
+  import {getAction, postAction} from '@/api/manage'
   import { queryMaterialCategoryTreeList } from '@/api/api'
   import { getMpListShort } from "@/utils/util"
+  import MobileSearchPage from '@/components/mobile/MobileSearchPage'
+  import MobileHeaderActions from '@/components/mobile/MobileHeaderActions'
+  import OcrRecognizeModal from '@/views/material/modules/OcrRecognizeModal'
   import Vue from 'vue'
   export default {
     name: "StockWarningReport",
     mixins:[JeecgListMixin],
     components: {
-      JEllipsis
+      JEllipsis,
+      MobileSearchPage,
+      MobileHeaderActions,
+      OcrRecognizeModal
     },
     data () {
       return {
@@ -174,7 +264,32 @@
         ],
         url: {
           list: "/depotItem/findStockWarningCount"
-        }
+        },
+        // ==================== 手机端状态 ====================
+        isNarrowScreen: false,
+        mobileKeyword: '',
+        mobileLoading: false,
+        mobileRows: [],
+        mobileSelectedCount: 0,
+        buyingKey: '',
+        ocrVisible: false,
+        mobileHeaderActions: [
+          { key: 'refresh', icon: 'reload', title: '刷新', click: () => this.loadMobileData() }
+        ]
+      }
+    },
+    computed: {
+      // 手机端列表：按搜索关键字在前端过滤已加载的预警商品
+      mobileList() {
+        var keyword = (this.mobileKeyword || '').trim().toLowerCase()
+        if (!keyword) return this.mobileRows
+        return this.mobileRows.filter(function (item) {
+          var text = [item.mname, item.mstandard, item.mmodel, item.barCode, item.depotName]
+            .filter(function (v) { return v !== null && v !== undefined && v !== '' })
+            .join(' ')
+            .toLowerCase()
+          return text.indexOf(keyword) > -1
+        })
       }
     },
     created () {
@@ -183,7 +298,122 @@
       this.initColumnsSetting()
       this.handleChangeOtherField(0)
     },
+    mounted () {
+      this.isNarrowScreen = window.innerWidth <= 768
+      this._onResize = () => {
+        var mobile = window.innerWidth <= 768
+        if (mobile === this.isNarrowScreen) return
+        this.isNarrowScreen = mobile
+        if (mobile && !this.mobileRows.length) this.loadMobileData()
+      }
+      window.addEventListener('resize', this._onResize)
+      if (this.isNarrowScreen) this.loadMobileData()
+    },
+    beforeDestroy () {
+      if (this._onResize) window.removeEventListener('resize', this._onResize)
+    },
     methods: {
+      // ==================== 手机端：库存预警 ====================
+      /** 加载库存预警商品（手机端一次加载，搜索在前端过滤） */
+      loadMobileData () {
+        var that = this
+        that.mobileLoading = true
+        getAction(that.url.list, {
+          currentPage: 1,
+          pageSize: 500,
+          materialParam: '',
+          mpList: getMpListShort(Vue.ls.get('materialPropertyList'))
+        }).then(function (res) {
+          if (res && res.code === 200) {
+            var rows = (res.data && res.data.rows) || []
+            that.mobileRows = rows.map(function (item, index) {
+              item._key = (item.mid || '') + '_' + (item.depotName || '') + '_' + index
+              return item
+            })
+          } else {
+            that.$message.warning((res && res.data) || '加载库存预警失败')
+          }
+        }).finally(function () {
+          that.mobileLoading = false
+        })
+      },
+      /** 商品是否已停用（后端 enabled=false） */
+      isMobileDisabled (item) {
+        if (!item) return false
+        return item.enabled === false || item.enabled === 0 || item.enabled === '0'
+      },
+      /** 规格展示：规格优先，其次型号 */
+      mobileSpec (item) {
+        if (!item) return ''
+        var parts = []
+        if (item.mstandard) parts.push(item.mstandard)
+        if (item.mmodel && item.mmodel !== item.mstandard) parts.push(item.mmodel)
+        return parts.join(' / ')
+      },
+      /** 缩略图切到后端 mini 接口 */
+      thumbSrc (url) {
+        if (!url) return ''
+        return String(url).replace('/systemConfig/static/', '/systemConfig/static/mini/')
+      },
+      /** 库存数量展示：整数不带小数 */
+      formatNumber (value) {
+        if (value === null || value === undefined || value === '') return '0'
+        var num = Number(value)
+        if (isNaN(num)) return String(value)
+        return num % 1 === 0 ? String(num) : num.toFixed(2)
+      },
+      /** 停用/启用：直接更新商品主数据 enabled */
+      toggleMobileDisabled (item) {
+        var that = this
+        var targetEnabled = that.isMobileDisabled(item)
+        postAction('/material/batchSetStatus', {
+          ids: String(item.mid),
+          status: targetEnabled
+        }).then(function (res) {
+          if (res && res.code === 200) {
+            // 同一商品可能在多个仓库出现，统一同步停用状态
+            that.mobileRows.forEach(function (row) {
+              if (String(row.mid) === String(item.mid)) row.enabled = targetEnabled
+            })
+            that.$message.success(targetEnabled ? '商品已启用' : '商品已停用')
+          } else {
+            that.$message.warning((res && res.data) || '操作失败')
+          }
+        })
+      },
+      /** 采购：计数加入已选；停用商品拦截 */
+      onMobileBuy (item) {
+        if (this.isMobileDisabled(item)) {
+          this.$message.warning('商品已停用，无法采购')
+          return
+        }
+        this.mobileSelectedCount += 1
+        this.buyingKey = item._key
+        var that = this
+        setTimeout(function () {
+          if (that.buyingKey === item._key) that.buyingKey = ''
+        }, 900)
+        this.$message.success('已加入采购 1 件')
+      },
+      onMobileSelectedClick () {
+        if (!this.mobileSelectedCount) {
+          this.$message.info('请先点击采购加入商品')
+          return
+        }
+        this.$message.info('已选 ' + this.mobileSelectedCount + ' 件，可前往采购单')
+      },
+      /** 拍照识别：识别文字回填搜索关键字 */
+      onOcrOk (res) {
+        this.ocrVisible = false
+        var text = ((res && res.rawText) || '').trim()
+        if (!text) {
+          this.$message.warning('未识别到有效文字')
+          return
+        }
+        this.mobileKeyword = text
+      },
+
+      // ==================== 电脑端逻辑（保持原样） ====================
       getQueryParams() {
         let param = Object.assign({}, this.queryParam, this.isorter);
         param.field = this.getQueryField();
@@ -258,4 +488,220 @@
 </script>
 <style scoped>
   @import '~@assets/less/common.less'
+
+  /* ==================== 手机端：库存预警 ==================== */
+  .sw-mobile {
+    min-height: 100%;
+    margin: -8px -12px 0;
+    padding: 8px 12px 0;
+    background: #f2f4f7;
+  }
+  /* 汇总条：滚动时固定在顶部 */
+  .sw-summary {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 4px 10px;
+    background: #f2f4f7;
+    font-size: 12px;
+    color: #8a919f;
+  }
+  .sw-summary b {
+    color: #f5222d;
+    font-size: 14px;
+    margin: 0 2px;
+  }
+  .sw-summary__rule {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .sw-summary__rule i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #fa8c16;
+    display: inline-block;
+  }
+  .sw-list {
+    padding-bottom: 4px;
+  }
+  /* 商品卡片 */
+  .sw-card {
+    background: #fff;
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 12px;
+    box-shadow: 0 2px 10px rgba(31, 58, 147, .05);
+    transition: opacity .15s ease;
+  }
+  .sw-card.is-disabled {
+    opacity: .55;
+  }
+  .sw-card__head {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .sw-card__thumb {
+    flex: none;
+    width: 56px;
+    height: 56px;
+    border-radius: 10px;
+    overflow: hidden;
+    background: linear-gradient(135deg, #eef3fb, #e2ebf8);
+    color: #9db4d6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .sw-card__thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center top;
+  }
+  .sw-card.is-disabled .sw-card__thumb {
+    filter: grayscale(1);
+  }
+  .sw-card__thumb-icon {
+    font-size: 22px;
+  }
+  .sw-card__main {
+    flex: 1;
+    min-width: 0;
+  }
+  .sw-card__name-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .sw-card__name {
+    font-size: 15px;
+    font-weight: 600;
+    color: #1f2329;
+    line-height: 1.35;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sw-card__off {
+    flex: none;
+    font-size: 10px;
+    font-weight: 500;
+    color: #f5222d;
+    background: #fff1f0;
+    border: 1px solid #ffccc7;
+    border-radius: 4px;
+    padding: 1px 5px;
+    white-space: nowrap;
+  }
+  .sw-card__depot {
+    flex: none;
+    margin-left: auto;
+    font-size: 10px;
+    color: #1890ff;
+    background: #e8f3ff;
+    border-radius: 4px;
+    padding: 2px 5px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .sw-card__spec {
+    margin-top: 4px;
+    font-size: 12px;
+    color: #8a919f;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sw-card__code {
+    margin-top: 4px;
+    font-size: 11px;
+    color: #b0b6c0;
+    font-variant-numeric: tabular-nums;
+  }
+  .sw-card__stock-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid #f5f7fa;
+  }
+  .sw-card__stock {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+  .sw-card__stock-label {
+    font-size: 12px;
+    color: #8a919f;
+  }
+  .sw-card__stock-value {
+    font-size: 22px;
+    font-weight: 700;
+    color: #f5222d;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .sw-card__stock small {
+    font-size: 11px;
+    color: #8a919f;
+  }
+  .sw-card__actions {
+    display: flex;
+    gap: 8px;
+    flex: none;
+  }
+  .sw-btn {
+    height: 30px;
+    padding: 0 14px;
+    border-radius: 6px;
+    border: 0;
+    font-size: 12px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .sw-btn--disable {
+    background: #fff;
+    border: 1px solid #e5e8ee;
+    color: #595f6b;
+  }
+  .sw-btn--disable:active {
+    background: #f5f7fa;
+  }
+  .sw-btn--disable.is-active {
+    background: #fff1f0;
+    border-color: #ffa39e;
+    color: #f5222d;
+  }
+  .sw-btn--buy {
+    background: #1890ff;
+    color: #fff;
+  }
+  .sw-btn--buy:active {
+    background: #096dd9;
+  }
+  .sw-btn--buy:disabled {
+    background: #c8d6e8;
+    color: #fff;
+    cursor: not-allowed;
+  }
+  .sw-state {
+    padding: 60px 20px;
+    text-align: center;
+    color: #9aa1ad;
+    font-size: 13px;
+  }
 </style>

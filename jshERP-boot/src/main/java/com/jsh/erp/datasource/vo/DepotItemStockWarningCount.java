@@ -45,6 +45,12 @@ public class DepotItemStockWarningCount {
 
     private BigDecimal highCritical;
 
+    /** 商品是否启用：false 表示已停用 */
+    private Boolean enabled;
+
+    /** 商品缩略图 */
+    private String imgName;
+
     public Long getMId() {
         return MId;
     }
@@ -203,5 +209,21 @@ public class DepotItemStockWarningCount {
 
     public void setHighCritical(BigDecimal highCritical) {
         this.highCritical = highCritical;
+    }
+
+    public Boolean getEnabled() {
+        return enabled;
+    }
+
+    public void setEnabled(Boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    public String getImgName() {
+        return imgName;
+    }
+
+    public void setImgName(String imgName) {
+        this.imgName = imgName;
     }
 }

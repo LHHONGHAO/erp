@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>员工管理 - 基础资料</title>
+<style>
+  :root{
+    --primary:#1890ff; --primary-hover:#40a9ff; --danger:#ff4d4f;
+    --text:rgba(0,0,0,.85); --text-secondary:rgba(0,0,0,.65); --text-muted:rgba(0,0,0,.45);
+    --border:#d9d9d9; --border-light:#e8e8e8; --bg:#f0f2f5; --surface:#fff;
+    --header-bg:#fafafa; --row-hover:#e6f7ff;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",Arial,sans-serif;
+    font-size:14px; line-height:1.5715; -webkit-font-smoothing:antialiased;
+  }
+  .app-shell{padding:16px 24px 24px;}
+  .breadcrumb{
+    display:flex; align-items:center; gap:8px;
+    color:var(--text-muted); font-size:14px; margin:0 0 12px 4px;
+  }
+  .breadcrumb b{font-weight:400;color:var(--text-secondary);}
+  .page-card{
+    background:var(--surface); border-radius:2px; padding:24px;
+    box-shadow:0 1px 2px rgba(0,0,0,.03);
+    min-height:calc(100vh - 96px);
+  }
+
+  /* 查询区 */
+  .search-bar{
+    display:flex; flex-wrap:wrap; align-items:flex-end; gap:16px 28px;
+    padding-bottom:20px; border-bottom:1px solid var(--border-light); margin-bottom:16px;
+  }
+  .field{display:flex; align-items:center; gap:8px;}
+  .field > label{color:var(--text); white-space:nowrap; font-size:14px;}
+  .field > label::after{content:""; }
+  .control{
+    height:32px; line-height:30px; padding:0 11px; border:1px solid var(--border);
+    border-radius:2px; background:#fff; font-size:14px; color:var(--text); outline:none;
+    transition:border-color .2s, box-shadow .2s; min-width:170px;
+  }
+  .control:focus{border-color:var(--primary-hover); box-shadow:0 0 0 2px rgba(24,144,255,.2);}
+  select.control{cursor:pointer; min-width:150px;}
+  .search-actions{display:flex; gap:8px; margin-left:auto;}
+
+  /* 按钮 */
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:6px;
+    height:32px; padding:0 15px; border-radius:2px; border:1px solid var(--border);
+    background:#fff; color:var(--text); font-size:14px; cursor:pointer;
+    transition:all .2s; user-select:none; white-space:nowrap;
+  }
+  .btn:hover{color:var(--primary); border-color:var(--primary);}
+  .btn.primary{background:var(--primary); border-color:var(--primary); color:#fff;}
+  .btn.primary:hover{background:var(--primary-hover); border-color:var(--primary-hover); color:#fff;}
+  .btn.ghost-danger:hover{color:var(--danger); border-color:var(--danger);}
+  .btn svg{width:14px; height:14px; fill:currentColor;}
+  .btn[disabled]{opacity:.45; cursor:not-allowed; color:var(--text); border-color:var(--border);}
+
+  /* 工具栏 */
+  .toolbar{display:flex; align-items:center; gap:8px; margin-bottom:16px; flex-wrap:wrap;}
+  .toolbar .spacer{flex:1;}
+  .selected-hint{color:var(--text-muted); font-size:13px;}
+
+  /* 表格 */
+  .table-wrap{width:100%; overflow-x:auto; border:1px solid var(--border-light); border-radius:2px;}
+  table{width:100%; border-collapse:separate; border-spacing:0; min-width:1080px;}
+  thead th{
+    background:var(--header-bg); color:var(--text); font-weight:500; text-align:left;
+    padding:12px 16px; border-bottom:1px solid var(--border-light); white-space:nowrap;
+    font-size:14px;
+  }
+  tbody td{
+    padding:12px 16px; border-bottom:1px solid var(--border-light); vertical-align:middle;
+    color:var(--text); font-size:14px; background:var(--surface);
+  }
+  tbody tr:last-child td{border-bottom:none;}
+  tbody tr:hover td{background:var(--row-hover);}
+  .col-check{width:46px; text-align:center;}
+  .col-check input{width:16px; height:16px; accent-color:var(--primary); cursor:pointer; vertical-align:middle;}
+  .emp-no{color:var(--text-secondary); font-variant-numeric:tabular-nums;}
+  .emp-name{font-weight:500;}
+  .phone{font-variant-numeric:tabular-nums; color:var(--text-secondary);}
+  .remark{color:var(--text-secondary); max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .tag{
+    display:inline-flex; align-items:center; height:22px; padding:0 8px;
+    border-radius:2px; font-size:12px; line-height:20px; border:1px solid transparent;
+  }
+  .tag.on{color:#52c41a; background:#f6ffed; border-color:#b7eb8f;}
+  .tag.off{color:#fa8c16; background:#fff7e6; border-color:#ffd591;}
+  .op{display:flex; align-items:center; gap:10px; white-space:nowrap;}
+  .link-btn{border:none; background:none; padding:0; font-size:14px; color:var(--primary); cursor:pointer;}
+  .link-btn:hover{color:var(--primary-hover);}
+  .link-btn.danger{color:var(--danger);}
+  .link-btn.danger:hover{color:#ff7875;}
+  .divider-v{width:1px; height:12px; background:var(--border-light);}
+
+  /* 分页 */
+  .table-footer{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:16px 0 0; color:var(--text-secondary); font-size:14px;
+  }
+  .pager{display:flex; align-items:center; gap:8px;}
+  .page-item{
+    min-width:32px; height:32px; padding:0 6px; border:1px solid var(--border); border-radius:2px;
+    background:#fff; color:var(--text); display:inline-flex; align-items:center; justify-content:center;
+    cursor:pointer; font-size:14px;
+  }
+  .page-item.active{border-color:var(--primary); color:var(--primary);}
+  .page-item[disabled]{color:var(--text-muted); cursor:not-allowed;}
+  .page-size{height:32px; border:1px solid var(--border); border-radius:2px; padding:0 8px; background:#fff; color:var(--text);}
+
+  /* 弹窗 */
+  .modal-mask{
+    position:fixed; inset:0; background:rgba(0,0,0,.45); display:none;
+    align-items:flex-start; justify-content:center; z-index:100; padding:80px 16px 24px; overflow:auto;
+  }
+  .modal-mask.open{display:flex;}
+  .modal{
+    width:640px; max-width:100%; background:#fff; border-radius:2px; box-shadow:0 6px 16px rgba(0,0,0,.12);
+    animation:pop .16s ease-out;
+  }
+  @keyframes pop{from{transform:translateY(-8px); opacity:.6;} to{transform:none; opacity:1;}}
+  .modal-head{
+    padding:16px 24px; border-bottom:1px solid var(--border-light);
+    font-size:16px; font-weight:500; display:flex; align-items:center; justify-content:space-between;
+  }
+  .modal-close{border:none; background:none; cursor:pointer; color:var(--text-muted); font-size:18px; line-height:1; padding:4px;}
+  .modal-close:hover{color:var(--text);}
+  .modal-body{padding:24px; display:grid; grid-template-columns:1fr 1fr; gap:20px 24px;}
+  .form-item{display:flex; flex-direction:column; gap:8px;}
+  .form-item.full{grid-column:1 / -1;}
+  .form-item label{color:var(--text); font-size:14px;}
+  .form-item label .req{color:var(--danger); margin-right:4px;}
+  .form-item .control{width:100%; min-width:0;}
+  .form-item textarea.control{height:72px; resize:vertical; padding-top:6px; line-height:20px;}
+  .radio-row{display:flex; gap:20px; align-items:center; height:32px;}
+  .radio-row label{display:flex; align-items:center; gap:6px; cursor:pointer; color:var(--text);}
+  .radio-row input{accent-color:var(--primary); width:16px; height:16px;}
+  .field-error{color:var(--danger); font-size:12px; min-height:18px; display:none;}
+  .form-item.invalid .control{border-color:var(--danger);}
+  .form-item.invalid .field-error{display:block;}
+  .modal-foot{
+    padding:10px 24px; border-top:1px solid var(--border-light);
+    display:flex; justify-content:flex-end; gap:8px; background:#fff;
+  }
+  .modal-foot .btn{min-width:70px;}
+
+  /* 确认框 */
+  .confirm-mask{
+    position:fixed; inset:0; background:rgba(0,0,0,.45); display:none;
+    align-items:flex-start; justify-content:center; z-index:110; padding-top:180px;
+  }
+  .confirm-mask.open{display:flex;}
+  .confirm-box{
+    width:416px; background:#fff; border-radius:2px; box-shadow:0 6px 16px rgba(0,0,0,.12);
+    padding:20px 24px 16px; animation:pop .16s ease-out;
+  }
+  .confirm-title{font-size:16px; font-weight:500; display:flex; align-items:center; gap:10px; margin-bottom:10px;}
+  .confirm-title .warn-ic{width:20px; height:20px; border-radius:50%; background:#faad14; color:#fff; display:inline-flex; align-items:center; justify-content:center; font-size:14px; font-weight:700; flex:none;}
+  .confirm-text{color:var(--text-secondary); margin-bottom:20px; padding-left:30px;}
+  .confirm-actions{display:flex; justify-content:flex-end; gap:8px;}
+
+  /* 提示 */
+  .toast{
+    position:fixed; top:24px; left:50%; transform:translate(-50%,-16px); z-index:200;
+    background:#fff; border:1px solid var(--border-light); border-radius:2px;
+    box-shadow:0 3px 6px -4px rgba(0,0,0,.12),0 6px 16px rgba(0,0,0,.08);
+    padding:9px 16px; display:flex; align-items:center; gap:8px; font-size:14px;
+    opacity:0; pointer-events:none; transition:all .2s;
+  }
+  .toast.show{opacity:1; transform:translate(-50%,0);}
+  .toast .dot{width:16px; height:16px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; color:#fff; font-size:11px; flex:none;}
+  .toast.success .dot{background:#52c41a;}
+  .toast.warn .dot{background:#faad14;}
+  .toast.error .dot{background:#ff4d4f;}
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <div class="breadcrumb">基础资料 <span>/</span> <b>员工管理</b></div>
+
+  <div class="page-card">
+    <div class="search-bar">
+      <div class="field">
+        <label>姓名</label>
+        <input id="qName" class="control" type="text" placeholder="请输入姓名" autocomplete="off">
+      </div>
+      <div class="field">
+        <label>手机号</label>
+        <input id="qPhone" class="control" type="text" placeholder="请输入手机号" autocomplete="off">
+      </div>
+      <div class="field">
+        <label>部门</label>
+        <select id="qDept" class="control">
+          <option value="">全部部门</option>
+          <option>销售部</option>
+          <option>财务部</option>
+          <option>仓储部</option>
+          <option>采购部</option>
+          <option>技术部</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>状态</label>
+        <select id="qEnabled" class="control">
+          <option value="">全部</option>
+          <option value="1">启用</option>
+          <option value="0">停用</option>
+        </select>
+      </div>
+      <div class="search-actions">
+        <button class="btn primary" id="btnSearch">
+          <svg viewBox="0 0 1024 1024"><path d="M909.6 854.5L649.9 594.8C690.2 542.7 712 479 712 412c0-80.2-31.3-155.4-87.9-212.1-56.6-56.7-132-87.9-212.1-87.9s-155.5 31.3-212.1 87.9C143.2 256.5 112 331.8 112 412c0 80.1 31.3 155.5 87.9 212.1C256.5 680.8 331.8 712 412 712c67 0 130.6-21.8 182.7-62l259.7 259.6a8.2 8.2 0 0 0 11.6 0l43.6-43.5a8.2 8.2 0 0 0 0-11.6zM570.4 570.4C528 612.7 471.8 636 412 636s-116-23.3-158.4-65.6C211.3 528 188 471.8 188 412s23.3-116.1 65.6-158.4C296 211.3 352.2 188 412 188s116.1 23.2 158.4 65.6S636 352.2 636 412s-23.3 116.1-65.6 158.4z"/></svg>
+          查询
+        </button>
+        <button class="btn" id="btnReset">重置</button>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <button class="btn primary" id="btnAdd">
+        <svg viewBox="0 0 1024 1024"><path d="M482 152h60c4.4 0 8 3.6 8 8v304h304c4.4 0 8 3.6 8 8v60c0 4.4-3.6 8-8 8H550v304c0 4.4-3.6 8-8 8h-60c-4.4 0-8-3.6-8-8V550H170c-4.4 0-8-3.6-8-8v-60c0-4.4 3.6-8 8-8h304V160c0-4.4 3.6-8 8-8z"/></svg>
+        新增
+      </button>
+      <button class="btn ghost-danger" id="btnBatchDel">
+        <svg viewBox="0 0 1024 1024"><path d="M360 184h304v40H360v-40zm-72 88h448v560c0 22.1-17.9 40-40 40H328c-22.1 0-40-17.9-40-40V272zm104 112v400h48V384h-48zm120 0v400h48V384h-48zm120 0v400h48V384h-48z"/></svg>
+        批量删除
+      </button>
+      <button class="btn" id="btnEnable">
+        <svg viewBox="0 0 1024 1024"><path d="M912 190h-69.9c-9.8 0-19.1 4.5-25.1 12.2L404.7 724.5 207 474a32 32 0 0 0-25.1-12.2H112c-6.7 0-10.4 7.7-6.3 12.9l273.9 347c12.8 16.2 37.4 16.2 50.3 0l488.4-618.9c4.1-5.1.4-12.8-6.3-12.8z"/></svg>
+        启用
+      </button>
+      <button class="btn" id="btnDisable">
+        <svg viewBox="0 0 1024 1024"><path d="M563.8 512l262.5-312.9c4.4-5.2.7-13.1-6.1-13.1h-79.8c-4.7 0-9.2 2.1-12.3 5.7L511.6 449.8 295.1 191.7c-3-3.6-7.5-5.7-12.3-5.7H203c-6.8 0-10.5 7.9-6.1 13.1L459.4 512 196.9 824.9c-4.4 5.2-.7 13.1 6.1 13.1h79.8c4.7 0 9.2-2.1 12.3-5.7l216.5-258.1 216.5 258.1c3 3.6 7.5 5.7 12.3 5.7h79.8c6.8 0 10.5-7.9 6.1-13.1L563.8 512z"/></svg>
+        停用
+      </button>
+      <div class="spacer"></div>
+      <span class="selected-hint" id="selectedHint">已选 0 条</span>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="col-check"><input type="checkbox" id="checkAll" aria-label="全选"></th>
+            <th>工号</th>
+            <th>姓名</th>
+            <th>手机号</th>
+            <th>部门</th>
+            <th>岗位</th>
+            <th>入职日期</th>
+            <th>状态</th>
+            <th>备注</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="table-footer">
+      <span id="totalText">共 0 条记录</span>
+      <div class="pager">
+        <button class="page-item" disabled>&lt;</button>
+        <button class="page-item active">1</button>
+        <button class="page-item" disabled>&gt;</button>
+        <select class="page-size">
+          <option>10 条/页</option>
+          <option>20 条/页</option>
+          <option>50 条/页</option>
+        </select>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 新增/编辑弹窗 -->
+<div class="modal-mask" id="modalMask">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <span id="modalTitle">新增员工</span>
+      <button class="modal-close" id="modalClose" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-item" id="fiEmpNo">
+        <label><span class="req">*</span>工号</label>
+        <input id="fEmpNo" class="control" type="text" placeholder="请输入工号" autocomplete="off">
+        <span class="field-error">请输入工号</span>
+      </div>
+      <div class="form-item" id="fiName">
+        <label><span class="req">*</span>姓名</label>
+        <input id="fName" class="control" type="text" placeholder="请输入姓名" autocomplete="off">
+        <span class="field-error">请输入姓名</span>
+      </div>
+      <div class="form-item" id="fiPhone">
+        <label>手机号</label>
+        <input id="fPhone" class="control" type="text" placeholder="请输入手机号" autocomplete="off">
+        <span class="field-error">请输入正确的手机号</span>
+      </div>
+      <div class="form-item">
+        <label>部门</label>
+        <select id="fDept" class="control">
+          <option>销售部</option>
+          <option>财务部</option>
+          <option>仓储部</option>
+          <option>采购部</option>
+          <option>技术部</option>
+        </select>
+      </div>
+      <div class="form-item">
+        <label>岗位</label>
+        <input id="fPosition" class="control" type="text" placeholder="请输入岗位">
+      </div>
+      <div class="form-item">
+        <label>入职日期</label>
+        <input id="fEntryDate" class="control" type="date">
+      </div>
+      <div class="form-item">
+        <label>状态</label>
+        <div class="radio-row">
+          <label><input type="radio" name="fEnabled" value="1" checked> 启用</label>
+          <label><input type="radio" name="fEnabled" value="0"> 停用</label>
+        </div>
+      </div>
+      <div class="form-item full">
+        <label>备注</label>
+        <textarea id="fRemark" class="control" placeholder="请输入备注"></textarea>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="modalCancel">取消</button>
+      <button class="btn primary" id="modalSave">确定</button>
+    </div>
+  </div>
+</div>
+
+<!-- 删除确认 -->
+<div class="confirm-mask" id="confirmMask">
+  <div class="confirm-box">
+    <div class="confirm-title"><span class="warn-ic">!</span>确认操作</div>
+    <div class="confirm-text" id="confirmText">确定删除选中的员工吗？</div>
+    <div class="confirm-actions">
+      <button class="btn" id="confirmCancel">取消</button>
+      <button class="btn primary" id="confirmOk">确定</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"><span class="dot">✓</span><span id="toastText"></span></div>
+
+<script>
+(function(){
+  var employees = [
+    {id:1, empNo:'EMP001', name:'张伟', phone:'13800138001', department:'销售部', position:'销售经理', entryDate:'2021-03-15', enabled:1, remark:'负责华东区域'},
+    {id:2, empNo:'EMP002', name:'李娜', phone:'13900139002', department:'财务部', position:'会计', entryDate:'2020-07-01', enabled:1, remark:'负责应收应付'},
+    {id:3, empNo:'EMP003', name:'王强', phone:'13700137003', department:'仓储部', position:'仓管员', entryDate:'2022-11-20', enabled:1, remark:'负责成品仓'},
+    {id:4, empNo:'EMP004', name:'刘洋', phone:'13600136004', department:'采购部', position:'采购专员', entryDate:'2023-05-09', enabled:0, remark:'已离职'},
+    {id:5, empNo:'EMP005', name:'陈静', phone:'13500135005', department:'销售部', position:'销售代表', entryDate:'2021-09-18', enabled:1, remark:'负责华南区域'},
+    {id:6, empNo:'EMP006', name:'赵磊', phone:'13400134006', department:'技术部', position:'运维工程师', entryDate:'2024-02-26', enabled:1, remark:'负责系统维护'}
+  ];
+  var selected = {};
+  var visible = employees.slice();
+  var editingId = null;
+  var confirmCallback = null;
+  var toastTimer = null;
+
+  var $ = function(id){ return document.getElementById(id); };
+  var tbody = $('tbody');
+
+  function escapeHtml(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+
+  function render(){
+    tbody.innerHTML = visible.map(function(e){
+      var checked = selected[e.id] ? 'checked' : '';
+      var tag = e.enabled ? '<span class="tag on">启用</span>' : '<span class="tag off">停用</span>';
+      return '<tr data-id="'+e.id+'">' +
+        '<td class="col-check"><input type="checkbox" class="row-check" data-id="'+e.id+'" '+checked+' aria-label="选择行"></td>' +
+        '<td class="emp-no">'+escapeHtml(e.empNo)+'</td>' +
+        '<td class="emp-name">'+escapeHtml(e.name)+'</td>' +
+        '<td class="phone">'+escapeHtml(e.phone)+'</td>' +
+        '<td>'+escapeHtml(e.department)+'</td>' +
+        '<td>'+escapeHtml(e.position)+'</td>' +
+        '<td>'+escapeHtml(e.entryDate)+'</td>' +
+        '<td>'+tag+'</td>' +
+        '<td class="remark" title="'+escapeHtml(e.remark)+'">'+escapeHtml(e.remark)+'</td>' +
+        '<td><div class="op">' +
+          '<button class="link-btn" data-action="edit" data-id="'+e.id+'">编辑</button>' +
+          '<span class="divider-v"></span>' +
+          '<button class="link-btn danger" data-action="del" data-id="'+e.id+'">删除</button>' +
+        '</div></td>' +
+      '</tr>';
+    }).join('');
+
+    $('totalText').textContent = '共 ' + visible.length + ' 条记录';
+    var count = Object.keys(selected).filter(function(k){ return selected[k]; }).length;
+    $('selectedHint').textContent = '已选 ' + count + ' 条';
+
+    var allChecked = visible.length > 0 && visible.every(function(e){ return selected[e.id]; });
+    var someChecked = visible.some(function(e){ return selected[e.id]; });
+    $('checkAll').checked = allChecked;
+    $('checkAll').indeterminate = !allChecked && someChecked;
+  }
+
+  function toast(text, type){
+    var el = $('toast');
+    $('toastText').textContent = text;
+    el.className = 'toast show ' + (type || 'success');
+    el.querySelector('.dot').textContent = type === 'warn' ? '!' : (type === 'error' ? '×' : '✓');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ el.className = 'toast ' + (type || 'success'); }, 2200);
+  }
+
+  function applyFilter(){
+    var name = $('qName').value.trim();
+    var phone = $('qPhone').value.trim();
+    var dept = $('qDept').value;
+    var enabled = $('qEnabled').value;
+    visible = employees.filter(function(e){
+      if(name && e.name.indexOf(name) < 0) return false;
+      if(phone && e.phone.indexOf(phone) < 0) return false;
+      if(dept && e.department !== dept) return false;
+      if(enabled !== '' && String(e.enabled) !== enabled) return false;
+      return true;
+    });
+  }
+
+  $('btnSearch').addEventListener('click', function(){
+    selected = {};
+    applyFilter();
+    render();
+    toast('查询完成，共 ' + visible.length + ' 条记录', 'success');
+  });
+
+  $('btnReset').addEventListener('click', function(){
+    $('qName').value = '';
+    $('qPhone').value = '';
+    $('qDept').value = '';
+    $('qEnabled').value = '';
+    selected = {};
+    visible = employees.slice();
+    render();
+  });
+
+  tbody.addEventListener('change', function(ev){
+    var cb = ev.target.closest('.row-check');
+    if(!cb) return;
+    var id = Number(cb.getAttribute('data-id'));
+    selected[id] = cb.checked;
+    render();
+  });
+
+  tbody.addEventListener('click', function(ev){
+    var btn = ev.target.closest('button[data-action]');
+    if(!btn) return;
+    var id = Number(btn.getAttribute('data-id'));
+    if(btn.getAttribute('data-action') === 'edit'){
+      openModal(id);
+    }else{
+      var emp = employees.filter(function(e){ return e.id === id; })[0];
+      askConfirm('确定删除员工「' + emp.name + '」吗？删除后不可恢复。', function(){
+        employees = employees.filter(function(e){ return e.id !== id; });
+        delete selected[id];
+        applyFilter();
+        render();
+        toast('删除成功', 'success');
+      });
+    }
+  });
+
+  $('checkAll').addEventListener('change', function(){
+    var checked = this.checked;
+    visible.forEach(function(e){ selected[e.id] = checked; });
+    render();
+  });
+
+  $('btnBatchDel').addEventListener('click', function(){
+    var ids = visible.filter(function(e){ return selected[e.id]; }).map(function(e){ return e.id; });
+    if(!ids.length){ toast('请选择要删除的员工', 'warn'); return; }
+    askConfirm('确定删除选中的 ' + ids.length + ' 名员工吗？', function(){
+      employees = employees.filter(function(e){ return ids.indexOf(e.id) < 0; });
+      ids.forEach(function(id){ delete selected[id]; });
+      applyFilter();
+      render();
+      toast('已删除 ' + ids.length + ' 名员工', 'success');
+    });
+  });
+
+  function setStatus(enabled){
+    var target = visible.filter(function(e){ return selected[e.id]; });
+    if(!target.length){ toast('请先选择员工', 'warn'); return; }
+    target.forEach(function(e){ e.enabled = enabled; });
+    render();
+    toast('已' + (enabled ? '启用' : '停用') + ' ' + target.length + ' 名员工', 'success');
+  }
+  $('btnEnable').addEventListener('click', function(){ setStatus(1); });
+  $('btnDisable').addEventListener('click', function(){ setStatus(0); });
+
+  function openModal(id){
+    editingId = id == null ? null : id;
+    $('modalTitle').textContent = editingId == null ? '新增员工' : '编辑员工';
+    ['fiEmpNo','fiName','fiPhone'].forEach(function(k){ $(k).classList.remove('invalid'); });
+    if(editingId == null){
+      $('fEmpNo').value = 'EMP' + String(employees.length + 1).padStart(3, '0');
+      $('fName').value = '';
+      $('fPhone').value = '';
+      $('fDept').value = '销售部';
+      $('fPosition').value = '';
+      $('fEntryDate').value = new Date().toISOString().slice(0, 10);
+      document.querySelector('input[name="fEnabled"][value="1"]').checked = true;
+      $('fRemark').value = '';
+    }else{
+      var e = employees.filter(function(item){ return item.id === editingId; })[0];
+      $('fEmpNo').value = e.empNo;
+      $('fName').value = e.name;
+      $('fPhone').value = e.phone;
+      $('fDept').value = e.department;
+      $('fPosition').value = e.position;
+      $('fEntryDate').value = e.entryDate;
+      document.querySelector('input[name="fEnabled"][value="' + e.enabled + '"]').checked = true;
+      $('fRemark').value = e.remark;
+    }
+    $('modalMask').classList.add('open');
+    setTimeout(function(){ $('fName').focus(); }, 30);
+  }
+
+  function closeModal(){ $('modalMask').classList.remove('open'); }
+
+  $('btnAdd').addEventListener('click', function(){ openModal(null); });
+  $('modalClose').addEventListener('click', closeModal);
+  $('modalCancel').addEventListener('click', closeModal);
+  $('modalMask').addEventListener('click', function(ev){ if(ev.target === this) closeModal(); });
+  $('fName').addEventListener('input', function(){ $('fiName').classList.remove('invalid'); });
+  $('fEmpNo').addEventListener('input', function(){ $('fiEmpNo').classList.remove('invalid'); });
+  $('fPhone').addEventListener('input', function(){ $('fiPhone').classList.remove('invalid'); });
+
+  $('modalSave').addEventListener('click', function(){
+    var empNo = $('fEmpNo').value.trim();
+    var name = $('fName').value.trim();
+    var phone = $('fPhone').value.trim();
+    var ok = true;
+    if(!empNo){ $('fiEmpNo').classList.add('invalid'); ok = false; }
+    if(!name){ $('fiName').classList.add('invalid'); ok = false; }
+    if(phone && !/^1[3-9]\d{9}$/.test(phone)){ $('fiPhone').classList.add('invalid'); ok = false; }
+    if(!ok) return;
+
+    var duplicate = employees.some(function(e){ return e.empNo === empNo && e.id !== editingId; });
+    if(duplicate){
+      $('fiEmpNo').classList.add('invalid');
+      $('fiEmpNo').querySelector('.field-error').textContent = '工号已存在';
+      return;
+    }
+    $('fiEmpNo').querySelector('.field-error').textContent = '请输入工号';
+
+    var payload = {
+      empNo: empNo,
+      name: name,
+      phone: phone,
+      department: $('fDept').value,
+      position: $('fPosition').value.trim(),
+      entryDate: $('fEntryDate').value,
+      enabled: Number(document.querySelector('input[name="fEnabled"]:checked').value),
+      remark: $('fRemark').value.trim()
+    };
+
+    if(editingId == null){
+      payload.id = Math.max.apply(null, employees.map(function(e){ return e.id; }).concat([0])) + 1;
+      employees.unshift(payload);
+      toast('新增员工成功', 'success');
+    }else{
+      employees = employees.map(function(e){
+        return e.id === editingId ? Object.assign({}, e, payload) : e;
+      });
+      toast('保存成功', 'success');
+    }
+    closeModal();
+    applyFilter();
+    render();
+  });
+
+  function askConfirm(text, cb){
+    $('confirmText').textContent = text;
+    confirmCallback = cb;
+    $('confirmMask').classList.add('open');
+  }
+  function closeConfirm(){ $('confirmMask').classList.remove('open'); confirmCallback = null; }
+  $('confirmCancel').addEventListener('click', closeConfirm);
+  $('confirmMask').addEventListener('click', function(ev){ if(ev.target === this) closeConfirm(); });
+  $('confirmOk').addEventListener('click', function(){
+    var cb = confirmCallback;
+    closeConfirm();
+    if(cb) cb();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

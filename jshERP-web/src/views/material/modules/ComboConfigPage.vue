@@ -61,7 +61,7 @@
               </div>
               <div class="cc-p-info">
                 <div class="cc-p-name">{{ item.name }}</div>
-                <div class="cc-p-attr"><span class="cc-p-k">规格：</span>{{ item.spec || '默认规格' }}</div>
+                <div class="cc-p-attr"><span class="cc-p-k">规格：</span>{{ allSpecValues(item.spec) || '默认规格' }}</div>
                 <div class="cc-p-attr"><span class="cc-p-k">SKU：</span>{{ item.skuCode || '-' }}</div>
                 <div class="cc-p-bottom">
                   <span class="cc-p-price">¥{{ money(item.price) }}</span>
@@ -316,7 +316,9 @@ export default {
         skuId: item.skuId,
         materialId: item.materialId,
         name: item.name || '',
-        spec: this.firstSpecValue(item.spec || item.specSummary),
+        // 保留完整 specSummary（如 "颜色:岸芷叮蓝-云雾蓝;被套:200x230"），
+        // 后续 allSpecValues 解析时按 ; 分段、取冒号后的值，再用 / 连接
+        spec: (item.spec || item.specSummary || '').trim(),
         skuCode: item.skuCode || '',
         barCode: item.barCode || '',
         unit: item.unit || '',

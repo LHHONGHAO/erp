@@ -108,6 +108,11 @@
                 @pointerup="onPointerUp(sku, $event)"
                 @pointercancel="onPointerUp(sku, $event)"
                 @click="onSkuClick(sku)">
+                <img
+                  v-if="sku.headImage"
+                  :src="sku.headImage"
+                  class="cc-sku-img"
+                  alt="" />
                 <div class="cc-sku-main">
                   <div class="cc-sku-name">{{ sku.title }}</div>
                   <div v-for="(line, lineIndex) in sku.lines" :key="lineIndex" class="cc-sku-line">{{ line }}</div>
@@ -960,6 +965,15 @@ export default {
 .cc-sku-content.is-on {
   border-color: #1677ff;
   background: #eaf2ff;
+}
+
+.cc-sku-img {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: #f5f6fa;
 }
 
 .cc-sku-main {

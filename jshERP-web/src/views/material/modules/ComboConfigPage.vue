@@ -424,14 +424,16 @@ export default {
       return value.trim()
     },
     /**
-     * 规格值取全：颜色:红/蓝;尺码:L → 红/蓝/L
-     * 多规格 ; 分隔时逐段抽取规格名后的规格值，再用 / 拼接
+     * 规格值取全：支持两种分隔
+     *   - SKU picker 返回：换行分隔「颜色：岸芷叮蓝-云雾蓝\n被套：200x230」
+     *   - 其他来源：分号分隔「颜色:岸芷叮蓝-云雾蓝;被套:200x230」
+     * 解析后只取冒号后的值，用 / 连接
      */
     allSpecValues(text) {
       if (text == null) return ''
       const value = String(text).trim()
       if (!value) return ''
-      const parts = value.split(';')
+      const parts = value.split(/[;\n]/)
       const values = []
       for (let p of parts) {
         p = p.trim()

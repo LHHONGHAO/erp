@@ -309,6 +309,13 @@ export default {
         this.groupSeed = 0
         this.addGroup()
       }
+      // 默认选中第一个套餐SKU卡片（groups 赋值后 combo computed 会在同一 tick 更新，nextTick 后才稳定）
+      this.$nextTick(() => {
+        const first = (this.activeSkus && this.activeSkus[0]) || (this.combos && this.combos[0])
+        if (first && !this.selectedSkuKeys[first.key]) {
+          this.$set(this.selectedSkuKeys, first.key, true)
+        }
+      })
     },
     normalizeItem(item) {
       return {

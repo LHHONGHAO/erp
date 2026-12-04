@@ -25,28 +25,28 @@
     @update:filterVisible="$emit('update:filterVisible', $event)"
     @update:leftHand="$emit('update:leftHand', $event)">
     <div class="mgb-body">
-      <div v-if="navCategories.length" ref="navBox" class="mgb-nav">
+      <div v-if="navCategories.length" ref="navBox" class="erp-side-nav">
         <!-- 最近常选：由 recent 开关控制；顶部并入近一周选择次数最高的商品，滚动到类目商品时导航联动高亮 -->
         <div
           v-if="showRecent"
           ref="navItemAll"
-          class="mgb-nav__item"
+          class="erp-side-nav__item"
           :class="{ 'is-on': !navSpyId }"
           @click="selectNavAll">最近常选</div>
         <div
           v-for="cat in navCategories"
           :key="cat.id"
           :ref="'navItem' + cat.id"
-          class="mgb-nav__item"
+          class="erp-side-nav__item"
           :class="{ 'is-on': isNavActive(cat) }"
           @click="selectNavCategory(cat)">{{ cat.title }}</div>
         <!-- 常用规格卡：当前类目（含子类目）下最常用的 4 个规格值，点击滚动到该规格商品处（不做过滤） -->
-        <div v-if="favSpecs.length" class="mgb-fav">
-          <div class="mgb-fav__title">常用规格</div>
+        <div v-if="favSpecs.length" class="erp-side-nav__fav">
+          <div class="erp-side-nav__fav-title">常用规格</div>
           <div
             v-for="tag in favSpecs"
             :key="tag.text"
-            class="mgb-fav__tag"
+            class="erp-side-nav__tag"
             :class="{ 'is-on': isSpecTagActive(tag.text) }"
             @click="scrollToSpec(tag)">{{ tag.text }}</div>
         </div>
@@ -470,80 +470,6 @@ export default {
   height: 0;
   flex-grow: 1;
   min-height: 0;
-}
-/* 左侧导航：92px 浅灰底，激活项白底加粗 + 左缘蓝色指示条 */
-.mgb-nav {
-  position: relative;
-  flex: none;
-  width: 92px;
-  background: #f7f8fa;
-  overflow-y: auto;
-  padding: 6px 0 84px;
-}
-.mgb-nav__item {
-  position: relative;
-  padding: 13px 8px;
-  font-size: 13px;
-  line-height: 1.4;
-  color: #4b5563;
-  text-align: center;
-  word-break: break-all;
-  cursor: pointer;
-}
-.mgb-nav__item.is-on {
-  background: #fff;
-  color: #111827;
-  font-weight: 600;
-}
-.mgb-nav__item.is-on::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 18px;
-  background: #1890ff;
-  border-radius: 0 2px 2px 0;
-}
-/* 常用规格卡：类目列表下方空白区，虚线分隔；白底描边小标签，滚动联动当前规格浅蓝高亮（点击滚动定位） */
-.mgb-fav {
-  margin: 10px 8px 0;
-  border-top: 1px dashed #d8dee7;
-  padding-top: 10px;
-}
-.mgb-fav__title {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: #9aa3af;
-  margin-bottom: 8px;
-}
-.mgb-fav__title::before {
-  content: '';
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  background: #e8f3ff;
-  border: 1px solid #1890ff;
-}
-.mgb-fav__tag {
-  background: #fff;
-  border: 1px solid #e3eaf3;
-  border-radius: 6px;
-  padding: 6px;
-  font-size: 11px;
-  color: #4b5563;
-  text-align: center;
-  word-break: break-all;
-  cursor: pointer;
-}
-.mgb-fav__tag.is-on {
-  background: #e8f3ff;
-  border-color: #1890ff;
-  color: #1890ff;
-  font-weight: 600;
 }
 /* 商品流：与左侧导航之间留白 12px */
 .mgb-feed {

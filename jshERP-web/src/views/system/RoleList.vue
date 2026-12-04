@@ -19,15 +19,14 @@
         <div v-if="loading" class="rl-loading">加载中...</div>
         <div class="rl-split">
           <!-- 左侧：角色名称按钮 -->
-          <aside class="rl-side">
-            <button
+          <aside class="erp-side-nav">
+            <div
               v-for="role in dataSource"
               :key="role.id"
-              type="button"
-              class="rl-role"
-              :class="{ active: mobileRole && mobileRole.id === role.id }"
-              @click="selectMobileRole(role)">{{ role.name }}</button>
-            <div v-if="!loading && dataSource.length === 0" class="rl-side-empty">暂无角色</div>
+              class="erp-side-nav__item"
+              :class="{ 'is-on': mobileRole && mobileRole.id === role.id }"
+              @click="selectMobileRole(role)">{{ role.name }}</div>
+            <div v-if="!loading && dataSource.length === 0" class="erp-side-nav__empty">暂无角色</div>
           </aside>
 
           <!-- 右侧：角色详情与操作卡片 -->
@@ -647,55 +646,6 @@
     display: flex;
     gap: 8px;
     align-items: flex-start;
-  }
-  .rl-side {
-    width: 92px;
-    flex: 0 0 92px;
-    background: #f7f8fa;
-    border-radius: 8px;
-    padding: 4px 0;
-    overflow-y: auto;
-  }
-  .rl-role {
-    position: relative;
-    width: 100%;
-    padding: 11px 4px;
-    box-sizing: border-box;
-    border: none;
-    border-radius: 0;
-    background: transparent;
-    color: #52525b;
-    font-size: 13px;
-    line-height: 1.4;
-    text-align: center;
-    white-space: normal;
-    word-break: break-all;
-    cursor: pointer;
-    margin: 0 2px;
-    border-radius: 4px;
-    transition: background .12s ease, color .12s ease;
-  }
-  .rl-role.active {
-    background: #fff;
-    color: #171717;
-    font-weight: 600;
-  }
-  .rl-role.active::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 3px;
-    height: 18px;
-    background: #1890ff;
-    border-radius: 0 2px 2px 0;
-  }
-  .rl-side-empty {
-    padding: 12px 4px;
-    text-align: center;
-    font-size: 12px;
-    color: #999;
   }
   .rl-main {
     flex: 1;

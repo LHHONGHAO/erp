@@ -4,11 +4,11 @@
     <div v-if="isNarrowScreen" class="um-page">
       <div class="um-body">
         <!-- 左侧导航：以用户角色分组 -->
-        <div v-if="mobileRoles.length" class="um-nav">
+        <div v-if="mobileRoles.length" class="erp-side-nav">
           <div
             v-for="item in mobileRoleNav"
             :key="item.value"
-            class="um-nav__item"
+            class="erp-side-nav__item"
             :class="{ 'is-on': activeRole === item.value }"
             @click="selectRole(item.value)">{{ item.label }}</div>
         </div>
@@ -433,41 +433,6 @@
     height: 0;
     flex-grow: 1;
     min-height: 0;
-  }
-  /* 左侧角色导航：92px 浅灰底，激活项白底加粗 + 左缘蓝色指示条（与商品流导航一致） */
-  .um-nav {
-    position: relative;
-    flex: none;
-    width: 92px;
-    background: #f7f8fa;
-    overflow-y: auto;
-    padding: 6px 0 16px;
-  }
-  .um-nav__item {
-    position: relative;
-    padding: 12px 8px;
-    font-size: 14px;
-    line-height: 1.4;
-    color: #52525b;
-    text-align: center;
-    word-break: break-all;
-    cursor: pointer;
-  }
-  .um-nav__item.is-on {
-    background: #fff;
-    color: #171717;
-    font-weight: 600;
-  }
-  .um-nav__item.is-on::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 3px;
-    height: 18px;
-    background: #1890ff;
-    border-radius: 0 2px 2px 0;
   }
   /* 右侧用户卡片流：独立滚动 */
   .um-feed {

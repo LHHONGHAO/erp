@@ -387,7 +387,8 @@ export default {
         skuId,
         materialId,
         name: goods.name || raw.name || '',
-        spec: this.specTextOf(raw) || this.firstSpecValue(goods.spec) || '',
+        // 保留完整规格字符串，后续展示用 allSpecValues 解析（支持分号/换行两种分隔）
+        spec: (goods.spec || raw.specSummary || raw.standard || '').trim(),
         skuCode: raw.skuCode || goods.skuCode || '',
         barCode: raw.mBarCode || raw.barCode || '',
         unit: raw.unit || goods.unit || '',

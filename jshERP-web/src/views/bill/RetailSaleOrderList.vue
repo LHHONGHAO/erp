@@ -176,7 +176,7 @@
       :visible="settleInputVisible"
       title="整单结算金额"
       :value="settleDraft"
-      :placeholder="'应收合计 ¥' + cartTotal"
+      :placeholder="'原值 ¥' + settleDisplay"
       input-type="number"
       inputmode="decimal"
       enterkeyhint="done"
@@ -189,7 +189,7 @@
       :visible="discountInputVisible"
       title="折扣"
       :value="discountDraft"
-      :placeholder="'合计金额 ¥' + cartTotal"
+      :placeholder="'原值 ' + discountDisplay + ' 折'"
       input-type="number"
       inputmode="decimal"
       enterkeyhint="done"
@@ -202,7 +202,7 @@
       :visible="lineAmountVisible"
       title="结算金额"
       :value="lineAmountDraft"
-      :placeholder="'本行合计 ¥' + lineAmountBase"
+      :placeholder="'原值 ¥' + lineAmountBase"
       input-type="number"
       inputmode="decimal"
       enterkeyhint="done"
@@ -554,7 +554,8 @@
           this.$message.warning('请先添加商品')
           return
         }
-        this.settleDraft = this.settleDisplay
+        // 原值只作为灰色占位提示，输入框保持为空，直接输入即覆盖
+        this.settleDraft = ''
         this.settleInputVisible = true
       },
       closeSettleInput () {
@@ -584,7 +585,7 @@
           this.$message.warning('请先添加商品')
           return
         }
-        this.discountDraft = this.discountDisplay
+        this.discountDraft = ''
         this.discountInputVisible = true
       },
       closeDiscountInput () {
@@ -740,8 +741,9 @@
         const item = this.cartList[index]
         if (!item) return
         this.lineAmountIndex = index
-        this.lineAmountDraft = this.lineSettleText(item)
-        this.lineAmountBase = this.lineTotal(item).toFixed(2)
+        this.lineAmountDraft = ''
+        // 原结算金额仅作为灰色占位提示
+        this.lineAmountBase = this.lineSettleText(item)
         this.lineAmountVisible = true
       },
       closeLineAmountInput () {

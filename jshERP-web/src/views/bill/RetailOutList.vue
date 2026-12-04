@@ -75,6 +75,7 @@
             <span class="rol-card-member">{{ billMemberText(bill) }}</span>
             <div class="rol-actions">
               <a-button size="small" @click="mobileDeliver(bill)">发货</a-button>
+              <a-button size="small" @click="mobileExpress(bill)">快递单</a-button>
               <a-button v-if="bill.status === '0'" size="small" type="primary" @click="mobileSetStatus(bill, 1)">审核</a-button>
               <a-button v-else size="small" @click="mobileSetStatus(bill, 0)">反审核</a-button>
             </div>
@@ -268,6 +269,7 @@
   import BillExcelIframe from '@/components/tools/BillExcelIframe'
   import { LabelPrintModal } from '@/views/material/labelPrint'
   import { extractDeliveryValues, extractDeliveryRows } from '@/views/material/labelPrint/config/formFields/deliveryForm'
+  import { extractAddressValues } from '@/views/material/labelPrint/utils/addressFormFields'
   import { saveLabelEditSnapshot } from '@/views/material/labelPrint/utils/labelEditSnapshot'
   import MobileSearchPage from '@/components/mobile/MobileSearchPage'
   import MobileHeaderActions from '@/components/mobile/MobileHeaderActions'
@@ -617,20 +619,27 @@
         this.mobileSelectedIds = ids
       },
       // 发货：直接打开发货单打印弹层（不再跳转发货单页面）
-      mobileDeliver (bill) {
+      mobileDeliver (bill, panelTitle) {
+        this.loadBillForPrint(bill, detail => this.openDeliveryPrint(detail, panelTitle))
+      },
+      // 快递单：直接打开快递标签模板（地址打印标签，60×40mm）
+      mobileExpress (bill) {
+        this.loadBillForPrint(bill, detail => this.openExpressLabel(detail))
+      },
+      // 打印前补全单据详情与商品明细
+      loadBillForPrint (bill, callback) {
         if (!bill || !bill.number) {
-          this.$message.warning('单据编号缺失，无法打印发货单')
+          this.$message.warning('单据编号缺失，无法打印')
           return
         }
-        const that = this
         const proceed = () => {
           // 取单据详情补全主表字段（收货人/电话/地址等），失败时回退列表行数据
           findBillDetailByNumber({ number: bill.number }).then(res => {
             const detail = (res && res.code === 200 && res.data) ? Object.assign({}, bill, res.data) : bill
-            that.openDeliveryPrint(detail)
-          }).catch(() => that.openDeliveryPrint(bill))
+            callback(detail)
+          }).catch(() => callback(bill))
         }
-        // 商品明细尚未加载时先按需加载，保证发货单含商品行
+        // 商品明细尚未加载时先按需加载，保证打印数据完整
         if (bill.items) {
           proceed()
         } else {
@@ -639,7 +648,7 @@
       },
       // 组装发货单打印数据（字段 key 与发货单模板一致），写入快照后打开打印弹层
       // 表单数据统一由发货单提取模块生成，快照统一由标签编辑快照模块写入
-      openDeliveryPrint (bill) {
+      openDeliveryPrint (bill, panelTitle) {
         const member = this.billMember(bill) || {}
         const items = bill.items || []
         const values = extractDeliveryValues({ bill: bill, member: member, items: items })
@@ -650,7 +659,29 @@
           values: values,
           rows: rows
         })
-        this.$refs.deliveryPrintModal.openByType('delivery')
+        this.$refs.deliveryPrintModal.openByType('delivery', panelTitle ? { title: panelTitle } : null)
+      },
+      // 快递标签：收货人/电话/地址写入地址打印快照，默认打开地址标签模板
+      openExpressLabel (bill) {
+        const member = this.billMember(bill) || {}
+        const values = extractAddressValues({
+          form: {
+            contacts: bill.contacts || member.contacts || member.name || '',
+            telephone: bill.telephone || member.telephone || '',
+            address: bill.address || member.address || '',
+            account: '',
+            remark: bill.remark || ''
+          },
+          goods: '',
+          goodsRows: []
+        })
+        saveLabelEditSnapshot({
+          type: 'address',
+          number: bill.number,
+          values: values,
+          rows: []
+        })
+        this.$refs.deliveryPrintModal.openByType('address', { title: '快递单打印', record: values })
       },
       // 审核 / 反审核
       mobileSetStatus (bill, status) {

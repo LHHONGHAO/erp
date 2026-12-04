@@ -3,58 +3,39 @@
   <div class="mcl-root">
     <!-- 手机端：标准手机页面布局（全局蓝底顶栏 + 可滚动内容 + 底部操作栏） -->
     <mobile-page v-if="device === 'mobile'" class="mcl-page" :standalone="false" body-padding="0 0 calc(76px + env(safe-area-inset-bottom))">
-      <div class="mcl-body">
-        <!-- 当前选择 -->
-        <div class="mcl-card">
-          <a-alert type="info" :showIcon="true">
-            <div slot="message">
-              <span v-if="currSelected.title">当前选择：{{ getCurrSelectedTitle() }}</span>
-              <span v-else class="mcl-muted">未选择类别</span>
-              <a v-if="currSelected.title" class="mcl-clear" @click="onClearSelected">取消选择</a>
+      <div class="mcl-sidebar-layout">
+        <!-- 左侧：一级类目标题 + 其下展开的二级类目子标题 -->
+        <div class="mcl-side">
+          <template v-for="top in categoryTree">
+            <div :key="'g-' + top.id"
+                 class="mcl-side-group"
+                 :class="{ 'is-active': isMobileSelected(top) }"
+                 @click="onMobileSelect(top)">{{ top.title }}</div>
+            <div v-for="child in (top.children || [])"
+                 :key="child.id"
+                 class="mcl-side-child"
+                 :class="{ 'is-active': isMobileSelected(child) }"
+                 @click.stop="onMobileSelect(child)">{{ child.title }}</div>
+          </template>
+          <div v-if="categoryTree.length === 0" class="mcl-side-empty">暂无类别</div>
+        </div>
+
+        <!-- 右侧：一级/二级类目信息卡片 -->
+        <div class="mcl-content">
+
+          <!-- 二级类目：面包屑可返回上级一级类目 -->
+          <div v-if="hasSelectedCategory && !isTopLevelCategory" class="mcl-crumb" @click="onMobileBackToParent">
+            <a-icon type="left" />
+            <span>{{ mobileParentName }}</span>
+            <span class="mcl-crumb-sep">/</span>
+            <b>{{ currSelected.title }}</b>
+          </div>
+
+          <div v-if="hasSelectedCategory" class="mcl-card">
+            <div class="mcl-card-head">
+              <span class="mcl-card-title">{{ currSelected.title }}</span>
+              <span class="mcl-tag">{{ isTopLevelCategory ? '一级类目' : '二级类目' }}</span>
             </div>
-          </a-alert>
-        </div>
-
-        <!-- 分类目录树 -->
-        <div class="mcl-card">
-          <div class="mcl-card-title">分类目录</div>
-          <a-tree
-            class="mcl-tree"
-            checkable
-            multiple
-            @select="onSelect"
-            @check="onCheck"
-            @rightClick="rightHandle"
-            :selectedKeys="selectedKeys"
-            :checkedKeys="checkedKeys"
-            :treeData="categoryTree"
-            :checkStrictly="checkStrictly"
-            :expandedKeys="iExpandedKeys"
-            :autoExpandParent="true"
-            @expand="onExpand" />
-        </div>
-
-        <!-- 树操作 -->
-        <div class="mcl-card mcl-tree-ops">
-          <a-dropdown :trigger="['click']" placement="topCenter">
-            <a-menu slot="overlay">
-              <a-menu-item key="1" @click="switchCheckStrictly(1)">父子关联</a-menu-item>
-              <a-menu-item key="2" @click="switchCheckStrictly(2)">取消关联</a-menu-item>
-              <a-menu-item key="3" @click="checkALL">全部勾选</a-menu-item>
-              <a-menu-item key="4" @click="cancelCheckALL">取消全选</a-menu-item>
-              <a-menu-item key="5" @click="expandAll">展开所有</a-menu-item>
-              <a-menu-item key="6" @click="closeAll">合并所有</a-menu-item>
-            </a-menu>
-            <a-button block class="mcl-tree-ops-btn">
-              <span>树操作</span>
-              <a-icon type="down" />
-            </a-button>
-          </a-dropdown>
-        </div>
-
-        <!-- 类别信息 -->
-        <div v-if="selectedKeys.length > 0" class="mcl-card">
-          <div class="mcl-card-title">类别信息</div>
           <a-form :form="form" class="mcl-form">
             <a-form-item label="名称">
               <a-input placeholder="请输入名称" v-decorator="['name', validatorRules.name ]"/>
@@ -81,10 +62,10 @@
             </a-form-item>
           </a-form>
         </div>
-        <div v-else class="mcl-card mcl-empty">请先在上方选择一个类别</div>
+        <div v-else class="mcl-card mcl-empty">请在左侧选择类别</div>
 
         <!-- 类别规格设置：仅二级及以下类目维护，一级类目无规格值 -->
-        <div v-if="selectedKeys.length > 0 && hasSelectedCategory && !isTopLevelCategory" class="mcl-card">
+        <div v-if="hasSelectedCategory && !isTopLevelCategory" class="mcl-card">
           <div class="mcl-card-title">类别规格设置</div>
           <div v-for="(module, mIndex) in specModules" :key="mIndex" class="mcl-spec-card">
             <div class="mcl-spec-head">
@@ -107,12 +88,13 @@
           <a-button type="dashed" icon="plus" block @click="addSpecModule">添加规格</a-button>
           <div v-if="specModules.length === 0" class="mcl-muted mcl-spec-tip">规格值在商品信息页面维护</div>
         </div>
+        </div>
       </div>
 
       <template slot="footer">
         <div class="mcl-footer">
           <a-button @click="emptyCurrForm">重置</a-button>
-          <a-button type="primary" :disabled="selectedKeys.length === 0" @click="submitCurrForm">保存</a-button>
+          <a-button type="primary" :disabled="!hasSelectedCategory" @click="submitCurrForm">保存</a-button>
         </div>
       </template>
     </mobile-page>
@@ -327,6 +309,13 @@ export default {
       if (!this.hasSelectedCategory) return false
       const parentId = this.formParentId
       return parentId === null || parentId === undefined || parentId === ''
+    },
+    // 手机端二级类目面包屑里展示的上级一级类目名称
+    mobileParentName() {
+      const parentId = this.formParentId
+      if (parentId === null || parentId === undefined || parentId === '') return ''
+      const parent = this.categoryTree.find(item => String(item.id) === String(parentId))
+      return parent ? parent.title : ''
     }
   },
   mounted() {
@@ -493,9 +482,29 @@ export default {
       // <!---- author:os_chengtgen -- date:20190827 --  for:切换父子勾选模式 =======------>
     },
     onSelect(selectedKeys, e) {
-      console.log('selected', selectedKeys, e)
       this.hiding = false
-      let record = e.node.dataRef
+      this.selectCategoryRecord(e.node.dataRef)
+    },
+    // 手机端侧边栏：点一级类目标题或二级类目子标题，右侧载入对应信息卡片
+    onMobileSelect(record) {
+      if (!record) return
+      this.selectCategoryRecord(record)
+    },
+    // 手机端高亮判断：一级类目标题与二级类目子标题互斥
+    isMobileSelected(record) {
+      if (!record || !this.hasSelectedCategory) return false
+      return String(record.id) === String(this.currSelected.id)
+    },
+    // 二级类目面包屑：返回上级一级类目
+    onMobileBackToParent() {
+      const parentId = this.formParentId
+      if (parentId === null || parentId === undefined || parentId === '') return
+      const parent = this.categoryTree.find(item => String(item.id) === String(parentId))
+      if (parent) this.selectCategoryRecord(parent)
+    },
+    // 统一载入类别详情并填充右侧表单
+    selectCategoryRecord(record) {
+      this.hiding = false
       let params = {};
       params.id=record.id;
       this.getTreeByParams(params)
@@ -832,6 +841,132 @@ export default {
   min-height: 100%;
 }
 
+/* ==================== 手机端：侧边栏两级类目 ==================== */
+.mcl-sidebar-layout {
+  display: flex;
+  height: 100%;
+  background: #f0f2f5;
+}
+
+/* 左侧：一级类目标题 + 其下二级类目子标题 */
+.mcl-side {
+  flex: 0 0 108px;
+  width: 108px;
+  padding: 4px 0;
+  background: #fff;
+  border-right: 1px solid #eee;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  box-sizing: border-box;
+}
+
+.mcl-side-group {
+  position: relative;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  padding-left: 12px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #333;
+}
+
+.mcl-side-child {
+  position: relative;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  padding-left: 24px;
+  font-size: 12px;
+  color: #8a9099;
+}
+
+.mcl-side-group.is-active {
+  color: #0958d9;
+  background: #e8f1ff;
+}
+
+.mcl-side-child.is-active {
+  color: #0958d9;
+  font-weight: 500;
+  background: #e8f1ff;
+}
+
+.mcl-side-group.is-active::before,
+.mcl-side-child.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: #1890ff;
+}
+
+.mcl-side-child.is-active::before {
+  top: 5px;
+  bottom: 5px;
+}
+
+.mcl-side-empty {
+  padding: 16px 12px;
+  color: #999;
+  font-size: 12px;
+}
+
+/* 右侧：类目信息卡片 */
+.mcl-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 10px 12px 12px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  box-sizing: border-box;
+}
+
+.mcl-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.mcl-card-head .mcl-card-title {
+  margin-bottom: 0;
+  color: #1f2329;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.mcl-tag {
+  flex: none;
+  margin-left: 8px;
+  padding: 0 8px;
+  border: 1px solid #1890ff;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 20px;
+  color: #0958d9;
+}
+
+.mcl-crumb {
+  display: flex;
+  align-items: center;
+  margin-bottom: 10px;
+  color: #8a9099;
+  font-size: 12px;
+}
+
+.mcl-crumb .mcl-crumb-sep {
+  margin: 0 4px;
+}
+
+.mcl-crumb b {
+  color: #1f2329;
+  font-weight: 500;
+}
+
 .mcl-card {
   background: #fff;
   border-radius: 8px;
@@ -964,6 +1099,14 @@ export default {
 /* 手机端：MobilePage 内部节点与表单行样式（子组件内部结构，scoped 无法命中） */
 .mcl-page .mobile-page-body {
   background: #f0f2f5;
+  overflow: hidden;
+}
+
+/* 侧边栏布局内的表单：窄屏下压缩标签宽度 */
+.mcl-page .mcl-sidebar-layout .mcl-form .ant-form-item-label {
+  flex: 0 0 64px;
+  width: 64px !important;
+  max-width: 64px;
 }
 
 /* 页面高度按动态视口计算，避免 iOS 底部工具栏遮挡底栏 */

@@ -29,9 +29,12 @@
         :title="navTitle"
         :items="navItems"
         :active-key="activeKey"
+        :expanded-keys="expandedKeys"
         :empty-text="navEmptyText"
         :above-fab="searchable"
-        @select="$emit('nav-select', $event)">
+        @select="$emit('nav-select', $event)"
+        @select-child="$emit('nav-select-child', $event)"
+        @toggle="$emit('nav-toggle', $event)">
         <slot name="nav-extra"></slot>
       </mobile-side-nav>
       <div ref="content" class="msp-content">
@@ -74,6 +77,8 @@ export default {
     navItems: { type: Array, default: () => [] },
     /** 选中项 key */
     activeKey: { type: [String, Number], default: null },
+    /** 需要展开的父级 key（父项可含 children） */
+    expandedKeys: { type: Array, default: () => [] },
     /** 侧边栏无数据提示 */
     navEmptyText: { type: String, default: '' },
     /** 是否带底部悬浮搜索胶囊与筛选面板 */

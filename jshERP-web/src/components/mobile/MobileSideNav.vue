@@ -5,13 +5,26 @@
     class="erp-side-nav"
     :class="{ 'erp-side-nav--above-fab': aboveFab }">
     <div v-if="title" class="erp-side-nav__title">{{ title }}</div>
-    <div
-      v-for="item in items"
-      :key="item.key"
-      :ref="'item_' + item.key"
-      class="erp-side-nav__item"
-      :class="{ 'is-on': isActive(item) }"
-      @click="$emit('select', item)">{{ item.label }}</div>
+    <template v-for="item in items">
+      <div
+        :key="item.key"
+        :ref="'item_' + item.key"
+        class="erp-side-nav__item"
+        :class="{ 'is-on': isActive(item), 'has-children': hasChildren(item) }"
+        @click="$emit('select', item)">
+        <span v-if="hasChildren(item)" class="erp-side-nav__chev" @click.stop="$emit('toggle', item)">{{ isExpanded(item) ? '▾' : '›' }}</span>
+        <span class="erp-side-nav__label">{{ item.label }}</span>
+      </div>
+      <template v-if="hasChildren(item) && isExpanded(item)">
+        <div
+          v-for="child in item.children"
+          :key="child.key"
+          :ref="'item_' + child.key"
+          class="erp-side-nav__child"
+          :class="{ 'is-on': isChildActive(child) }"
+          @click="$emit('select-child', child)">{{ child.label }}</div>
+      </template>
+    </template>
     <div v-if="!items.length && emptyText" class="erp-side-nav__empty">{{ emptyText }}</div>
     <slot></slot>
   </div>
@@ -38,12 +51,27 @@ export default {
     items: { type: Array, default: () => [] },
     activeKey: { type: [String, Number], default: null },
     aboveFab: { type: Boolean, default: false },
-    emptyText: { type: String, default: '' }
+    emptyText: { type: String, default: '' },
+    /** 需要展开的父级 key（父项可含 children，如角色下的用户名） */
+    expandedKeys: { type: Array, default: () => [] }
   },
   methods: {
+    hasChildren(item) {
+      return !!(item && Array.isArray(item.children) && item.children.length)
+    },
+    isExpanded(item) {
+      if (!this.hasChildren(item)) return false
+      return this.expandedKeys.some(key => String(key) === String(item.key))
+    },
+    isChildActive(child) {
+      if (this.activeKey === null || this.activeKey === undefined || this.activeKey === '') return false
+      return String(child.key) === String(this.activeKey)
+    },
     isActive(item) {
       if (this.activeKey === null || this.activeKey === undefined || this.activeKey === '') return false
-      return String(item.key) === String(this.activeKey)
+      // 子项选中时父级仍保持高亮
+      if (String(item.key) === String(this.activeKey)) return true
+      return this.hasChildren(item) && item.children.some(child => String(child.key) === String(this.activeKey))
     },
     getItemEl(key) {
       const ref = this.$refs['item_' + key]
@@ -114,6 +142,46 @@ export default {
   height: 18px;
   background: #1890ff;
   border-radius: 0 2px 2px 0;
+}
+
+/* 父项带子项：箭头 + 名称单行展示（如角色 → 用户名） */
+.erp-side-nav__item.has-children {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 4px;
+}
+.erp-side-nav__chev {
+  flex: none;
+  font-size: 10px;
+  line-height: 1;
+  color: #9aa3af;
+}
+.erp-side-nav__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 二级项：用户名子标题，选中浅蓝底 */
+.erp-side-nav__child {
+  padding: 6px 4px 6px 14px;
+  margin: 0 2px;
+  font-size: 12px;
+  line-height: 16px;
+  color: #8a94a6;
+  border-radius: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.erp-side-nav__child.is-on {
+  background: #e8f3ff;
+  color: #0958b8;
+  font-weight: 600;
 }
 
 .erp-side-nav__empty {

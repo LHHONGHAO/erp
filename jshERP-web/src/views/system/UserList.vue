@@ -8,37 +8,120 @@
       nav-title="角色"
       :nav-items="sideNavItems"
       :active-key="sideNavActiveKey"
+      :expanded-keys="sideNavExpandedKeys"
       :nav-empty-text="loading ? '' : '暂无角色'"
       :searchable="false"
       @back="$router.back()"
-      @nav-select="onSideNavSelect">
+      @nav-select="onSideNavSelect"
+      @nav-select-child="onSideNavSelectChild"
+      @nav-toggle="onSideNavToggle">
       <template #actions>
         <mobile-header-actions :actions="mobileHeaderActions" />
       </template>
 
-      <!-- 右侧用户卡片流 -->
-      <div ref="feed" class="um-feed">
+      <div class="um-content">
         <div v-if="loading" class="um-loading"><a-spin size="small" /></div>
-        <div
-          v-for="item in mobileUsers"
-          :key="item.id"
-          class="um-card"
-          @click="handleEdit(item)">
-          <div class="um-card__main">
-            <div class="um-card__line">
-              <span class="um-card__name">{{ item.loginName }}</span>
-              <span v-if="item.status === 2" class="um-card__tag">禁用</span>
-            </div>
-            <div class="um-card__meta">
-              <span class="um-card__role">{{ roleOfUser(item) }}</span>
-              <span v-if="item.username" class="um-card__user">{{ item.username }}</span>
-            </div>
+
+        <!-- 用户视图：面包屑返回角色 + 用户业务数据标签卡片 -->
+        <template v-else-if="activeUser">
+          <div class="um-crumb" @click="backToRole">
+            <a-icon type="left" />
+            <span>{{ activeRoleGroup ? activeRoleGroup.name : '' }}</span>
+            <span class="um-crumb__sep">/</span>
+            <b>{{ activeUser.loginName }}</b>
           </div>
-          <div class="um-card__more" @click.stop="openUserActions(item)">
-            <a-icon type="ellipsis" />
-          </div>
-        </div>
-        <div v-if="!loading && mobileUsers.length === 0" class="um-empty">暂无用户</div>
+
+          <section class="um-block">
+            <div class="um-user-head">
+              <div class="um-avatar">{{ userInitial(activeUser) }}</div>
+              <div class="um-user-head__main">
+                <div class="um-user-head__name">{{ activeUser.loginName }}</div>
+                <div class="um-user-head__meta">{{ activeUser.username || '-' }}</div>
+              </div>
+              <span class="um-status" :class="{ 'is-off': activeUser.status === 2 }">{{ activeUser.status === 2 ? '禁用' : '启用' }}</span>
+              <div class="um-card__more" @click.stop="openUserActions(activeUser)">
+                <a-icon type="ellipsis" />
+              </div>
+            </div>
+          </section>
+
+          <section class="um-block">
+            <div class="um-block__head"><span class="um-block__title">业务数据</span><span class="um-block__sub">标签卡片</span></div>
+            <div v-if="userBizTags.length" class="um-tags">
+              <span v-for="tag in userBizTags" :key="tag.key" class="um-tag um-tag--muted">{{ tag.label }} {{ tag.value }}</span>
+            </div>
+            <div v-else class="um-block__empty">暂无业务数据</div>
+          </section>
+
+          <section class="um-block">
+            <div class="um-block__head"><span class="um-block__title">基本信息</span></div>
+            <div class="um-rows">
+              <div class="um-row"><span>登录名称</span><b>{{ activeUser.loginName }}</b></div>
+              <div class="um-row"><span>用户姓名</span><b>{{ activeUser.username || '-' }}</b></div>
+              <div class="um-row"><span>部门</span><b>{{ activeUser.orgAbr || '未分配' }}</b></div>
+              <div class="um-row"><span>职位</span><b>{{ activeUser.position || '未设置' }}</b></div>
+              <div class="um-row"><span>电话</span><b>{{ activeUser.phonenum || '-' }}</b></div>
+              <div class="um-row"><span>邮箱</span><b>{{ activeUser.email || '-' }}</b></div>
+            </div>
+          </section>
+
+          <section class="um-block">
+            <div class="um-block__head"><span class="um-block__title">用户操作</span></div>
+            <div class="um-actions">
+              <button type="button" class="um-action" @click="handleEdit(activeUser)">编辑资料</button>
+              <button v-if="canManage && depotFlag === '1'" type="button" class="um-action" @click="btnSetDepot(activeUser)">分配仓库</button>
+              <button v-if="canManage && customerFlag === '1'" type="button" class="um-action" @click="btnSetCustomer(activeUser)">分配客户</button>
+              <button type="button" class="um-action" @click="handleResetModal(activeUser)">重置密码</button>
+            </div>
+          </section>
+        </template>
+
+        <!-- 角色视图：角色业务数据 + 页面/按钮权限标签卡片 -->
+        <template v-else-if="activeRoleGroup">
+          <section class="um-block">
+            <div class="um-block__head">
+              <span class="um-block__title um-block__title--lg">{{ activeRoleGroup.name }}</span>
+              <span class="um-block__sub">{{ activeRoleGroup.users.length }} 名用户</span>
+            </div>
+            <div class="um-role-meta">角色 · {{ activeRoleGroup.users.length }} 名用户 · {{ roleStats.depts }} 个部门</div>
+          </section>
+
+          <section class="um-block">
+            <div class="um-block__head"><span class="um-block__title">业务数据</span><span class="um-block__sub">实时汇总</span></div>
+            <div class="um-kpis">
+              <div class="um-kpi"><b>{{ roleStats.total }}</b><span>用户总数</span></div>
+              <div class="um-kpi"><b>{{ roleStats.enabled }}</b><span>启用用户</span></div>
+              <div class="um-kpi"><b>{{ roleStats.disabled }}</b><span>禁用用户</span></div>
+              <div class="um-kpi"><b>{{ roleStats.depts }}</b><span>关联部门</span></div>
+            </div>
+          </section>
+
+          <section class="um-block">
+            <div class="um-block__head">
+              <span class="um-block__title">页面权限</span>
+              <span class="um-block__sub">{{ permLoading ? '加载中…' : roleMenuTitles.length + ' 项' }}</span>
+            </div>
+            <div v-if="roleMenuTitles.length" class="um-tags">
+              <span v-for="title in visibleRoleMenus" :key="title" class="um-tag">{{ title }}</span>
+              <span v-if="roleMenuTitles.length > visibleRoleMenus.length" class="um-tag">+{{ roleMenuTitles.length - visibleRoleMenus.length }}</span>
+            </div>
+            <div v-else class="um-block__empty">{{ permLoading ? '加载中…' : '该角色暂未分配页面权限' }}</div>
+          </section>
+
+          <section class="um-block">
+            <div class="um-block__head">
+              <span class="um-block__title">按钮权限</span>
+              <span class="um-block__sub">{{ permLoading ? '加载中…' : roleBtnLabels.length + ' 项' }}</span>
+            </div>
+            <div v-if="roleBtnLabels.length" class="um-tags">
+              <span v-for="label in visibleRoleBtns" :key="label" class="um-tag">{{ label }}</span>
+              <span v-if="roleBtnLabels.length > visibleRoleBtns.length" class="um-tag">+{{ roleBtnLabels.length - visibleRoleBtns.length }}</span>
+            </div>
+            <div v-else class="um-block__empty">{{ permLoading ? '加载中…' : '该角色暂未分配按钮权限' }}</div>
+          </section>
+        </template>
+
+        <div v-else class="um-empty">请在左侧选择角色</div>
       </div>
 
       <!-- 卡片操作面板 -->
@@ -144,7 +227,7 @@
   import UserDepotModal from './modules/UserDepotModal'
   import UserCustomerModal from './modules/UserCustomerModal'
   import UserResetModal from './modules/UserResetModal'
-  import {postAction} from '@/api/manage';
+  import {postAction, getAction} from '@/api/manage';
   import {getCurrentSystemConfig} from '@/api/api'
   import {JeecgListMixin} from '@/mixins/JeecgListMixin'
   import JInput from '@/components/jeecg/JInput'
@@ -164,10 +247,18 @@
     },
     data() {
       return {
-        // 手机端：是否窄屏 + 当前选中的角色（空字符串 = 全部）
+        // 手机端：是否窄屏 + 当前选中的角色/用户
         // 初始化即判断，保证首次 loadData 就按手机端全量拉取，避免桌面表格闪现
         isNarrowScreen: typeof window !== 'undefined' && window.innerWidth <= 768,
-        activeRole: '',
+        activeRoleKey: '',
+        expandedRoleKeys: {},
+        activeUser: null,
+        // 手机端角色权限与用户业务数据
+        roleMenuTitles: [],
+        roleBtnLabels: [],
+        permLoading: false,
+        permissionCache: {},
+        userBiz: { depot: null, customer: null, loading: false },
         // 手机端卡片操作面板
         actionSheet: { visible: false, user: null },
         // 电脑端每页条数（手机端需要一次性拉取全部用户做角色分组）
@@ -240,41 +331,101 @@
       window.removeEventListener('resize', this._onResize)
     },
     computed: {
-      // 手机端角色导航：从用户数据中按角色去重
-      mobileRoles() {
-        const roles = []
+      // 手机端角色树：角色为主标题，用户挂在角色下
+      mobileRoleGroups() {
+        const groups = []
         const exists = {}
         ;(this.dataSource || []).forEach(item => {
-          const role = this.roleOfUser(item)
-          if (!exists[role]) {
-            exists[role] = true
-            roles.push(role)
+          const roleName = this.roleOfUser(item)
+          const roleId = item && item.roleId ? item.roleId : null
+          const key = roleId ? 'role:' + roleId : 'role:name:' + roleName
+          if (!exists[key]) {
+            exists[key] = { key: key, roleId: roleId, name: roleName, users: [] }
+            groups.push(exists[key])
           }
+          exists[key].users.push(item)
         })
-        return roles
+        return groups
       },
-      // 手机端左侧导航数据：全部 + 各角色
-      mobileRoleNav() {
-        return [{ value: '', label: '全部' }].concat(
-          this.mobileRoles.map(role => ({ value: role, label: role }))
-        )
-      },
-      /** 左侧导航数据：只提供业务数据，结构与样式由 MobileSidebarPage 统一渲染 */
+      /** 左侧导航数据：角色为父项，展开后显示用户名子标题 */
       sideNavItems() {
-        return this.mobileRoleNav.map(item => ({
-          key: item.value === '' ? '__all__' : item.value,
-          label: item.label,
-          value: item.value
+        return this.mobileRoleGroups.map(group => ({
+          key: group.key,
+          label: group.name,
+          roleId: group.roleId,
+          children: group.users.map(user => ({
+            key: 'user:' + user.id,
+            label: user.loginName,
+            userId: user.id,
+            roleKey: group.key
+          }))
         }))
       },
-      /** 左侧导航选中项：无角色筛选时高亮「全部」 */
-      sideNavActiveKey() {
-        return this.activeRole || '__all__'
+      /** 左侧导航展开的角色 */
+      sideNavExpandedKeys() {
+        return Object.keys(this.expandedRoleKeys).filter(key => this.expandedRoleKeys[key])
       },
-      // 手机端当前角色下的用户卡片
-      mobileUsers() {
-        if (!this.activeRole) return this.dataSource || []
-        return (this.dataSource || []).filter(item => this.roleOfUser(item) === this.activeRole)
+      /** 左侧导航选中项：优先用户，其次角色 */
+      sideNavActiveKey() {
+        if (this.activeUser) return 'user:' + this.activeUser.id
+        return this.activeRoleKey
+      },
+      // 当前选中的角色分组
+      activeRoleGroup() {
+        if (!this.activeRoleKey) return null
+        for (let i = 0; i < this.mobileRoleGroups.length; i++) {
+          if (this.mobileRoleGroups[i].key === this.activeRoleKey) {
+            return this.mobileRoleGroups[i]
+          }
+        }
+        return null
+      },
+      // 角色业务数据统计
+      roleStats() {
+        const users = this.activeRoleGroup ? this.activeRoleGroup.users : []
+        const depts = {}
+        let enabled = 0
+        let disabled = 0
+        users.forEach(user => {
+          if (user.status === 2) {
+            disabled++
+          } else {
+            enabled++
+          }
+          if (user.orgAbr) depts[user.orgAbr] = true
+        })
+        return {
+          total: users.length,
+          enabled: enabled,
+          disabled: disabled,
+          depts: Object.keys(depts).length
+        }
+      },
+      // 页面权限标签（最多展示 8 个）
+      visibleRoleMenus() {
+        return this.roleMenuTitles.slice(0, 8)
+      },
+      // 按钮权限标签（最多展示 8 个）
+      visibleRoleBtns() {
+        return this.roleBtnLabels.slice(0, 8)
+      },
+      // 用户业务数据标签
+      userBizTags() {
+        const user = this.activeUser
+        if (!user) return []
+        const tags = [
+          { key: 'role', label: '角色', value: this.roleOfUser(user) },
+          { key: 'dept', label: '部门', value: user.orgAbr || '未分配' },
+          { key: 'position', label: '职位', value: user.position || '未设置' },
+          { key: 'leader', label: '经理', value: String(user.leaderFlag) === '1' ? '是' : '否' }
+        ]
+        if (typeof this.userBiz.depot === 'number') {
+          tags.push({ key: 'depot', label: '分配仓库', value: this.userBiz.depot })
+        }
+        if (typeof this.userBiz.customer === 'number') {
+          tags.push({ key: 'customer', label: '分配客户', value: this.userBiz.customer })
+        }
+        return tags
       },
       // 是否有用户管理权限（新增/删除/启用/禁用/分配）
       canManage() {
@@ -309,10 +460,7 @@
         const promise = JeecgListMixin.methods.loadData.call(this, arg)
         if (promise && promise.then) {
           promise.then(() => {
-            // 当前角色已无用户（如删除后）时回到「全部」
-            if (this.activeRole && this.mobileRoles.indexOf(this.activeRole) === -1) {
-              this.activeRole = ''
-            }
+            this.syncMobileSelection()
           })
         }
         return promise
@@ -321,15 +469,202 @@
         const role = item && item.roleName ? String(item.roleName).trim() : ''
         return role || '未分配角色'
       },
-      /** 左侧导航点击：转交给角色筛选逻辑 */
-      onSideNavSelect(item) {
-        this.selectRole(item.value)
+      /** 列表刷新后同步手机端选中的角色与用户 */
+      syncMobileSelection() {
+        if (!this.isNarrowScreen) return
+        const groups = this.mobileRoleGroups
+        if (groups.length === 0) {
+          this.activeRoleKey = ''
+          this.activeUser = null
+          this.expandedRoleKeys = {}
+          return
+        }
+        let group = null
+        for (let i = 0; i < groups.length; i++) {
+          if (groups[i].key === this.activeRoleKey) {
+            group = groups[i]
+            break
+          }
+        }
+        if (!group) group = groups[0]
+        this.activeRoleKey = group.key
+        this.$set(this.expandedRoleKeys, group.key, true)
+        if (this.activeUser) {
+          let found = null
+          for (let i = 0; i < group.users.length; i++) {
+            if (group.users[i].id === this.activeUser.id) {
+              found = group.users[i]
+              break
+            }
+          }
+          this.activeUser = found
+          if (found) this.loadUserBiz(found)
+        }
+        this.loadRolePermissions(group)
       },
-      selectRole(role) {
-        this.activeRole = role
+      /** 左侧导航：点击角色（父项） */
+      onSideNavSelect(item) {
+        this.selectRole(item)
+      },
+      /** 左侧导航：点击用户名（子项） */
+      onSideNavSelectChild(child) {
+        const group = this.findRoleGroup(child.roleKey)
+        if (!group) return
+        let user = null
+        for (let i = 0; i < group.users.length; i++) {
+          if (group.users[i].id === child.userId) {
+            user = group.users[i]
+            break
+          }
+        }
+        if (user) this.selectUser(user, group)
+      },
+      /** 左侧导航：展开/收起角色 */
+      onSideNavToggle(item) {
+        this.$set(this.expandedRoleKeys, item.key, !this.expandedRoleKeys[item.key])
+      },
+      findRoleGroup(key) {
+        for (let i = 0; i < this.mobileRoleGroups.length; i++) {
+          if (this.mobileRoleGroups[i].key === key) return this.mobileRoleGroups[i]
+        }
+        return null
+      },
+      /** 点击角色：展示角色业务数据并展开用户列表 */
+      selectRole(group) {
+        this.activeRoleKey = group.key
+        this.activeUser = null
+        this.userBiz = { depot: null, customer: null, loading: false }
+        this.$set(this.expandedRoleKeys, group.key, true)
+        this.loadRolePermissions(group)
         this.$nextTick(() => {
           if (this.$refs.page) this.$refs.page.scrollContentTop()
         })
+      },
+      /** 点击用户名：展示该用户的业务数据 */
+      selectUser(user, group) {
+        this.activeRoleKey = group.key
+        this.$set(this.expandedRoleKeys, group.key, true)
+        this.activeUser = user
+        this.loadUserBiz(user)
+        this.$nextTick(() => {
+          if (this.$refs.page) this.$refs.page.scrollContentTop()
+        })
+      },
+      backToRole() {
+        this.activeUser = null
+        this.userBiz = { depot: null, customer: null, loading: false }
+        if (this.activeRoleGroup) this.loadRolePermissions(this.activeRoleGroup)
+      },
+      userInitial(user) {
+        return String((user && user.loginName) || '?').slice(0, 2)
+      },
+      /** 加载角色的页面权限与按钮权限（带缓存） */
+      loadRolePermissions(group) {
+        if (!group) return
+        if (!group.roleId) {
+          this.roleMenuTitles = []
+          this.roleBtnLabels = []
+          this.permLoading = false
+          return
+        }
+        const cached = this.permissionCache[group.key]
+        if (cached) {
+          this.roleMenuTitles = cached.menus
+          this.roleBtnLabels = cached.btns
+          return
+        }
+        const key = group.key
+        this.roleMenuTitles = []
+        this.roleBtnLabels = []
+        this.permLoading = true
+        Promise.all([
+          getAction('/function/findRoleFunction', { UBType: 'RoleFunctions', UBKeyId: group.roleId }).catch(() => []),
+          getAction('/function/findRoleFunctionsById', { roleId: group.roleId }).catch(() => null)
+        ]).then(res => {
+          const menuRes = res[0]
+          const btnRes = res[1]
+          const leaves = []
+          if (Array.isArray(menuRes)) {
+            menuRes.forEach(node => this.flattenMenus(node.children || [], leaves))
+          }
+          const menus = leaves.filter(item => item.checked).map(item => item.title).filter(title => !!title)
+          const labels = []
+          const rows = btnRes && btnRes.code === 200 && btnRes.data ? (btnRes.data.rows || []) : []
+          rows.forEach(row => {
+            String(row.btnStr || '').split(',').forEach(code => {
+              const label = this.roleBtnLabel(code)
+              if (label && labels.indexOf(label) === -1) labels.push(label)
+            })
+          })
+          this.$set(this.permissionCache, key, { menus: menus, btns: labels })
+          if (this.activeRoleKey === key && !this.activeUser) {
+            this.roleMenuTitles = menus
+            this.roleBtnLabels = labels
+          }
+        }).finally(() => {
+          this.permLoading = false
+        })
+      },
+      flattenMenus(nodes, out) {
+        (nodes || []).forEach(node => {
+          if (node.children && node.children.length) {
+            this.flattenMenus(node.children, out)
+          } else if (node.id !== 0 && node.key !== 0 && node.key !== '0') {
+            out.push({
+              key: node.key,
+              title: node.title || node.name || '',
+              checked: !!node.checked
+            })
+          }
+        })
+        return out
+      },
+      roleBtnLabel(code) {
+        const map = {
+          '1': '编辑',
+          '2': '审核',
+          '7': '反审核',
+          '3': '导出',
+          '4': '启用禁用',
+          '5': '打印',
+          '6': '作废'
+        }
+        return map[String(code).trim()] || ''
+      },
+      /** 加载用户的仓库/客户分配数量 */
+      loadUserBiz(user) {
+        const userId = user.id
+        const state = { depot: null, customer: null, loading: this.depotFlag === '1' || this.customerFlag === '1' }
+        this.userBiz = state
+        if (!state.loading) return
+        const tasks = []
+        if (this.depotFlag === '1') {
+          tasks.push(this.fetchUserBizCount(userId, 'UserDepot').then(count => {
+            if (this.activeUser && this.activeUser.id === userId) state.depot = count
+          }))
+        }
+        if (this.customerFlag === '1') {
+          tasks.push(this.fetchUserBizCount(userId, 'UserCustomer').then(count => {
+            if (this.activeUser && this.activeUser.id === userId) state.customer = count
+          }))
+        }
+        Promise.all(tasks).then(() => {
+          if (this.activeUser && this.activeUser.id === userId) state.loading = false
+        })
+      },
+      fetchUserBizCount(userId, type) {
+        return getAction('/userBusiness/getBasicData', { KeyId: userId, Type: type }).then(res => {
+          const list = res && res.data && res.data.userBusinessList ? res.data.userBusinessList : []
+          return this.countBizValue(list.length ? list[0].value : '')
+        }).catch(() => null)
+      },
+      countBizValue(value) {
+        const matched = String(value || '').match(/\d+/g) || []
+        const uniq = {}
+        matched.forEach(num => {
+          if (num !== '0') uniq[num] = true
+        })
+        return Object.keys(uniq).length
       },
       openUserActions(item) {
         this.actionSheet.user = item
@@ -380,6 +715,10 @@
           if(res.code === 200 && res.data){
             this.depotFlag = res.data.depotFlag
             this.customerFlag = res.data.customerFlag
+            // 系统开关异步返回后，补拉当前用户的分配数量
+            if (this.isNarrowScreen && this.activeUser) {
+              this.loadUserBiz(this.activeUser)
+            }
           }
         })
       },
@@ -420,70 +759,161 @@
 <style scoped>
   @import '~@assets/less/common.less';
 
-  /* ==================== 手机端：左角色导航 + 右用户卡片 ==================== */
-  /* 右侧用户卡片流（页面骨架、留白、滚动由 MobileSidebarPage 统一提供） */
-  .um-feed {
+  /* ==================== 手机端：角色/用户数据卡片 ==================== */
+  /* 页面骨架、侧边栏、留白、滚动由 MobileSidebarPage / MobileSideNav 统一提供 */
+  .um-content {
     min-width: 0;
   }
-  .um-card {
+  .um-block {
+    background: #fff;
+    border: 1px solid #f0f0f0;
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 8px;
+  }
+  .um-block__head {
     display: flex;
     align-items: center;
-    padding: 12px 16px;
-    margin-bottom: 8px;
-    background: #fff;
-    border: 1px solid rgba(23, 23, 23, 0.12);
-    border-radius: 12px;
+    justify-content: space-between;
+    gap: 8px;
   }
-  .um-card:active {
-    background: #fafbfc;
+  .um-block__title {
+    font-size: 14px;
+    font-weight: 500;
+    color: #171717;
   }
-  .um-card__main {
+  .um-block__title--lg {
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .um-block__sub {
+    flex: none;
+    font-size: 12px;
+    color: #8a94a6;
+  }
+  .um-block__empty {
+    padding: 12px 0 4px;
+    font-size: 12px;
+    color: #999;
+  }
+  .um-role-meta {
+    margin-top: 4px;
+    font-size: 12px;
+    line-height: 18px;
+    color: #8a94a6;
+  }
+  /* 角色业务数据：2×2 指标块 */
+  .um-kpis {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .um-kpi {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px;
+    background: #f7f8fa;
+    border-radius: 8px;
+  }
+  .um-kpi b {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 24px;
+    color: #171717;
+  }
+  .um-kpi span {
+    font-size: 12px;
+    line-height: 18px;
+    color: #8a94a6;
+  }
+  /* 权限/业务数据标签 */
+  .um-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 8px;
+  }
+  .um-tag {
+    padding: 0 8px;
+    font-size: 12px;
+    line-height: 20px;
+    color: #0958b8;
+    background: #e8f3ff;
+    border-radius: 8px;
+  }
+  .um-tag--muted {
+    color: #333;
+    background: #f7f8fa;
+    border: 1px solid #ebedf0;
+  }
+  /* 用户视图 */
+  .um-crumb {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 0 8px;
+    font-size: 12px;
+    color: #8a94a6;
+    cursor: pointer;
+  }
+  .um-crumb__sep {
+    color: #c9ced6;
+  }
+  .um-crumb b {
+    font-weight: 600;
+    color: #171717;
+  }
+  .um-user-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .um-avatar {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: #e8f3ff;
+    color: #0958b8;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 36px;
+    text-align: center;
+    text-transform: uppercase;
+  }
+  .um-user-head__main {
     flex: 1;
     min-width: 0;
   }
-  .um-card__line {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-  .um-card__name {
+  .um-user-head__name {
     font-size: 16px;
     font-weight: 600;
+    line-height: 22px;
     color: #171717;
-    word-break: break-all;
-  }
-  .um-card__tag {
-    margin-left: 8px;
-    padding: 0 4px;
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 18px;
-    color: #faad14;
-    border: 1px solid #faad14;
-    border-radius: 8px;
-  }
-  .um-card__meta {
-    display: flex;
-    align-items: center;
-    margin-top: 4px;
-    font-size: 12px;
-    line-height: 1.5;
-  }
-  .um-card__role {
-    padding: 0 4px;
-    font-weight: 500;
-    color: #1890ff;
-    background: #e8f3ff;
-    border-radius: 8px;
-    word-break: break-all;
-  }
-  .um-card__user {
-    margin-left: 8px;
-    font-size: 12px;
-    color: #8a94a6;
-    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .um-user-head__meta {
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 18px;
+    color: #8a94a6;
+  }
+  .um-status {
+    flex: none;
+    padding: 0 8px;
+    font-size: 12px;
+    line-height: 18px;
+    color: #1dc981;
+    border: 1px solid #1dc981;
+    border-radius: 999px;
+  }
+  .um-status.is-off {
+    color: #faad14;
+    border-color: #faad14;
   }
   .um-card__more {
     flex: none;
@@ -492,9 +922,49 @@
     justify-content: center;
     width: 32px;
     height: 32px;
-    margin-left: 4px;
     font-size: 20px;
     color: #8a94a6;
+  }
+  .um-rows {
+    margin-top: 8px;
+  }
+  .um-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    line-height: 18px;
+    color: #8a94a6;
+  }
+  .um-row + .um-row {
+    margin-top: 4px;
+  }
+  .um-row b {
+    min-width: 0;
+    font-weight: 500;
+    color: #333;
+    text-align: right;
+    word-break: break-all;
+  }
+  .um-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .um-action {
+    height: 34px;
+    padding: 0 8px;
+    font-size: 13px;
+    color: #171717;
+    background: #fff;
+    border: 1px solid #e8e8e8;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .um-action:active {
+    background: #f7f8fa;
   }
   .um-loading {
     padding: 20px 0;

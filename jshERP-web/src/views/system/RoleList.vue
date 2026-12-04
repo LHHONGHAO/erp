@@ -19,15 +19,11 @@
         <div v-if="loading" class="rl-loading">加载中...</div>
         <div class="rl-split">
           <!-- 左侧：角色名称按钮 -->
-          <aside class="erp-side-nav">
-            <div
-              v-for="role in dataSource"
-              :key="role.id"
-              class="erp-side-nav__item"
-              :class="{ 'is-on': mobileRole && mobileRole.id === role.id }"
-              @click="selectMobileRole(role)">{{ role.name }}</div>
-            <div v-if="!loading && dataSource.length === 0" class="erp-side-nav__empty">暂无角色</div>
-          </aside>
+          <mobile-side-nav
+            :items="sideNavItems"
+            :active-key="mobileRole && mobileRole.id"
+            :empty-text="loading ? '' : '暂无角色'"
+            @select="onSideNavSelect" />
 
           <!-- 右侧：角色详情与操作卡片 -->
           <main class="rl-main">
@@ -209,6 +205,7 @@
   import RolePushBtnModal from './modules/RolePushBtnModal'
   import MobileSearchPage from '@/components/mobile/MobileSearchPage'
   import MobileHeaderActions from '@/components/mobile/MobileHeaderActions'
+  import MobileSideNav from '@/components/mobile/MobileSideNav'
   import { JeecgListMixin } from '@/mixins/JeecgListMixin'
   import JDate from '@/components/jeecg/JDate'
   import { getAction } from '@/api/manage'
@@ -222,7 +219,8 @@
       RolePushBtnModal,
       JDate,
       MobileSearchPage,
-      MobileHeaderActions
+      MobileHeaderActions,
+      MobileSideNav
     },
     data () {
       return {
@@ -313,6 +311,10 @@
     computed: {
       importExcelUrl: function(){
         return `${window._CONFIG['domianURL']}/${this.url.importExcelUrl}`;
+      },
+      /** 左侧角色导航数据：只提供业务数据，结构与样式由 MobileSideNav 统一渲染 */
+      sideNavItems() {
+        return (this.dataSource || []).map(role => ({ key: role.id, label: role.name, role }))
       },
       // 手机端顶栏操作按钮：新增 / 删除 / 启用 / 禁用
       mobileHeaderActions() {
@@ -448,6 +450,10 @@
         } else {
           this.selectMobileRole(list[0])
         }
+      },
+      /** 左侧导航点击：转交给角色选中逻辑 */
+      onSideNavSelect(item) {
+        this.selectMobileRole(item.role)
       },
       /** 选中角色：加载该角色的菜单与按钮权限，默认展开第一个卡片（分配菜单） */
       selectMobileRole(role) {
@@ -645,7 +651,7 @@
   .rl-split {
     display: flex;
     gap: 8px;
-    align-items: flex-start;
+    align-items: stretch;
   }
   .rl-main {
     flex: 1;

@@ -4,14 +4,11 @@
     <div v-if="isNarrowScreen" class="um-page">
       <div class="um-body">
         <!-- 左侧导航：以用户角色分组 -->
-        <div v-if="mobileRoles.length" class="erp-side-nav">
-          <div
-            v-for="item in mobileRoleNav"
-            :key="item.value"
-            class="erp-side-nav__item"
-            :class="{ 'is-on': activeRole === item.value }"
-            @click="selectRole(item.value)">{{ item.label }}</div>
-        </div>
+        <mobile-side-nav
+          v-if="mobileRoles.length"
+          :items="sideNavItems"
+          :active-key="sideNavActiveKey"
+          @select="onSideNavSelect" />
 
         <!-- 右侧用户卡片流 -->
         <div ref="feed" class="um-feed">
@@ -145,6 +142,7 @@
   import {JeecgListMixin} from '@/mixins/JeecgListMixin'
   import JInput from '@/components/jeecg/JInput'
   import {setMobileHeaderActions, clearMobileHeaderActions} from '@/utils/mobilePageHeader'
+  import MobileSideNav from '@/components/mobile/MobileSideNav'
   export default {
     name: "UserList",
     mixins: [JeecgListMixin],
@@ -153,7 +151,8 @@
       UserDepotModal,
       UserCustomerModal,
       UserResetModal,
-      JInput
+      JInput,
+      MobileSideNav
     },
     data() {
       return {
@@ -266,6 +265,18 @@
           this.mobileRoles.map(role => ({ value: role, label: role }))
         )
       },
+      /** 左侧导航数据：只提供业务数据，结构与样式由 MobileSideNav 统一渲染 */
+      sideNavItems() {
+        return this.mobileRoleNav.map(item => ({
+          key: item.value === '' ? '__all__' : item.value,
+          label: item.label,
+          value: item.value
+        }))
+      },
+      /** 左侧导航选中项：无角色筛选时高亮「全部」 */
+      sideNavActiveKey() {
+        return this.activeRole || '__all__'
+      },
       // 手机端当前角色下的用户卡片
       mobileUsers() {
         if (!this.activeRole) return this.dataSource || []
@@ -317,6 +328,10 @@
       roleOfUser(item) {
         const role = item && item.roleName ? String(item.roleName).trim() : ''
         return role || '未分配角色'
+      },
+      /** 左侧导航点击：转交给角色筛选逻辑 */
+      onSideNavSelect(item) {
+        this.selectRole(item.value)
       },
       selectRole(role) {
         this.activeRole = role

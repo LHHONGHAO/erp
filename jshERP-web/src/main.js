@@ -9,7 +9,6 @@ import { VueAxios } from "@/utils/request"
 import Antd from 'ant-design-vue'
 import 'ant-design-vue/dist/antd.less';  // or 'ant-design-vue/dist/antd.less'
 import '@/assets/less/common.less' // 全局通用样式（含移动端表单无边框统一风格）
-import '@/assets/less/side-nav.less' // 手机端标准侧边栏（复用模块）
 
 import '@/permission' // permission control
 import '@/utils/filter' // base filter

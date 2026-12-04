@@ -25,21 +25,13 @@
     @update:filterVisible="$emit('update:filterVisible', $event)"
     @update:leftHand="$emit('update:leftHand', $event)">
     <div class="mgb-body">
-      <div v-if="navCategories.length" ref="navBox" class="erp-side-nav">
-        <!-- 最近常选：由 recent 开关控制；顶部并入近一周选择次数最高的商品，滚动到类目商品时导航联动高亮 -->
-        <div
-          v-if="showRecent"
-          ref="navItemAll"
-          class="erp-side-nav__item"
-          :class="{ 'is-on': !navSpyId }"
-          @click="selectNavAll">最近常选</div>
-        <div
-          v-for="cat in navCategories"
-          :key="cat.id"
-          :ref="'navItem' + cat.id"
-          class="erp-side-nav__item"
-          :class="{ 'is-on': isNavActive(cat) }"
-          @click="selectNavCategory(cat)">{{ cat.title }}</div>
+      <mobile-side-nav
+        v-if="navCategories.length"
+        ref="sideNav"
+        :items="sideNavItems"
+        :active-key="sideNavActiveKey"
+        above-fab
+        @select="onSideNavSelect">
         <!-- 常用规格卡：当前类目（含子类目）下最常用的 4 个规格值，点击滚动到该规格商品处（不做过滤） -->
         <div v-if="favSpecs.length" class="erp-side-nav__fav">
           <div class="erp-side-nav__fav-title">常用规格</div>
@@ -50,7 +42,7 @@
             :class="{ 'is-on': isSpecTagActive(tag.text) }"
             @click="scrollToSpec(tag)">{{ tag.text }}</div>
         </div>
-      </div>
+      </mobile-side-nav>
       <div class="mgb-feed">
         <mobile-goods-feed
           ref="feed"
@@ -106,6 +98,7 @@ import { createGoodsPickerFeed } from './goodsPickerFeed'
 import { secondLevelCategories, buildCatParentMap, itemCategoryId, matchesCategory, itemSpec, matchesSpec, normalizeFavRows } from './goodsPickerNavigation'
 import MobileGoodsFeed from './MobileGoodsFeed'
 import MobileSearchLayout from './MobileSearchLayout'
+import MobileSideNav from './MobileSideNav'
 
 /**
  * 手机端标准商品浏览框架（唯一复用模块）
@@ -125,7 +118,7 @@ import MobileSearchLayout from './MobileSearchLayout'
  */
 export default {
   name: 'MobileGoodsBrowse',
-  components: { MobileGoodsFeed, MobileSearchLayout },
+  components: { MobileGoodsFeed, MobileSearchLayout, MobileSideNav },
   props: {
     /** 商品流缓存键（同一页面内唯一） */
     feedKey: { type: String, required: true },
@@ -203,6 +196,18 @@ export default {
     /** 是否启用最近常选区块（关闭时左栏不显示该入口） */
     showRecent() {
       return !!this.recent
+    },
+    /** 左侧导航数据：只提供业务数据，结构与样式由 MobileSideNav 统一渲染 */
+    sideNavItems() {
+      const list = []
+      if (this.showRecent) list.push({ key: '__all__', label: '最近常选', all: true })
+      this.navCategories.forEach(cat => list.push({ key: cat.id, label: cat.title, cat }))
+      return list
+    },
+    /** 左侧导航选中项：滚动联动到类目时高亮该类目，否则停留在「最近常选」 */
+    sideNavActiveKey() {
+      if (this.navSpyId) return this.navSpyId
+      return this.showRecent ? '__all__' : null
     }
   },
   watch: {
@@ -316,26 +321,21 @@ export default {
       this.activeSpec = this.spyCategoryId && matchesCategory(item, this.spyCategoryId, this.catParentMap)
         ? itemSpec(item) : ''
     },
-    /** 左侧导航类目高亮：全程跟随滚动联动 */
-    isNavActive(cat) {
-      return !!this.navSpyId && this.navSpyId === String(cat.id)
-    },
     /** 常用规格标签高亮：忽略空白与大小写差异，避免同一规格因格式不同不高亮 */
     isSpecTagActive(tagText) {
       if (!this.activeSpec) return false
       return String(this.activeSpec).replace(/\s/g, '').toLowerCase() === String(tagText).replace(/\s/g, '').toLowerCase()
     },
+    /** 左侧导航点击：最近常选回到顶部，类目则滚动定位 */
+    onSideNavSelect(item) {
+      if (item.all) this.selectNavAll()
+      else this.selectNavCategory(item.cat)
+    },
     /** 导航联动高亮后，让目标类目在导航栏内居中可见（导航栏自身滚动，不影响页面） */
     scrollNavIntoView() {
-      var self = this
-      this.$nextTick(function() {
-        var nav = self.$refs.navBox
-        var found = self.navSpyId ? self.$refs['navItem' + self.navSpyId] : self.$refs.navItemAll
-        var el = found && (found[0] || found)
-        if (!nav || !el || !el.offsetTop) return
-        var target = el.offsetTop - (nav.clientHeight - el.offsetHeight) / 2
-        var max = nav.scrollHeight - nav.clientHeight
-        nav.scrollTop = Math.max(0, Math.min(max, target))
+      const key = this.navSpyId || (this.showRecent ? '__all__' : null)
+      this.$nextTick(() => {
+        if (this.$refs.sideNav) this.$refs.sideNav.scrollItemIntoView(key)
       })
     },
     /** 点击左侧「最近常选」：回到顶部（顶部为近一周高频商品），商品流不重置 */

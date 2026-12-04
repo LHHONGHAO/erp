@@ -1,55 +1,62 @@
 <template>
   <div class="user-list-page">
-    <!-- ==================== 手机端：左侧角色导航 + 右侧用户卡片 ==================== -->
-    <div v-if="isNarrowScreen" class="um-page">
-      <div class="um-body">
-        <!-- 左侧导航：以用户角色分组 -->
-        <mobile-side-nav
-          v-if="mobileRoles.length"
-          :items="sideNavItems"
-          :active-key="sideNavActiveKey"
-          @select="onSideNavSelect" />
+    <!-- ==================== 手机端：标准有侧边栏页面 ==================== -->
+    <mobile-sidebar-page
+      v-if="isNarrowScreen"
+      ref="page"
+      title="用户管理"
+      nav-title="角色"
+      :nav-items="sideNavItems"
+      :active-key="sideNavActiveKey"
+      :nav-empty-text="loading ? '' : '暂无角色'"
+      :searchable="false"
+      @back="$router.back()"
+      @nav-select="onSideNavSelect">
+      <template #actions>
+        <mobile-header-actions :actions="mobileHeaderActions" />
+      </template>
 
-        <!-- 右侧用户卡片流 -->
-        <div ref="feed" class="um-feed">
-          <div v-if="loading" class="um-loading"><a-spin size="small" /></div>
-          <div
-            v-for="item in mobileUsers"
-            :key="item.id"
-            class="um-card"
-            @click="handleEdit(item)">
-            <div class="um-card__main">
-              <div class="um-card__line">
-                <span class="um-card__name">{{ item.loginName }}</span>
-                <span v-if="item.status === 2" class="um-card__tag">禁用</span>
-              </div>
-              <div class="um-card__meta">
-                <span class="um-card__role">{{ roleOfUser(item) }}</span>
-                <span v-if="item.username" class="um-card__user">{{ item.username }}</span>
-              </div>
+      <!-- 右侧用户卡片流 -->
+      <div ref="feed" class="um-feed">
+        <div v-if="loading" class="um-loading"><a-spin size="small" /></div>
+        <div
+          v-for="item in mobileUsers"
+          :key="item.id"
+          class="um-card"
+          @click="handleEdit(item)">
+          <div class="um-card__main">
+            <div class="um-card__line">
+              <span class="um-card__name">{{ item.loginName }}</span>
+              <span v-if="item.status === 2" class="um-card__tag">禁用</span>
             </div>
-            <div class="um-card__more" @click.stop="openUserActions(item)">
-              <a-icon type="ellipsis" />
+            <div class="um-card__meta">
+              <span class="um-card__role">{{ roleOfUser(item) }}</span>
+              <span v-if="item.username" class="um-card__user">{{ item.username }}</span>
             </div>
           </div>
-          <div v-if="!loading && mobileUsers.length === 0" class="um-empty">暂无用户</div>
+          <div class="um-card__more" @click.stop="openUserActions(item)">
+            <a-icon type="ellipsis" />
+          </div>
         </div>
+        <div v-if="!loading && mobileUsers.length === 0" class="um-empty">暂无用户</div>
       </div>
 
       <!-- 卡片操作面板 -->
-      <div v-if="actionSheet.visible" class="um-sheet-mask" @click="closeUserActions">
-        <div class="um-sheet" @click.stop>
-          <div class="um-sheet__title">{{ actionSheet.user && actionSheet.user.loginName }}</div>
-          <div
-            v-for="action in mobileSheetActions"
-            :key="action.key"
-            class="um-sheet__item"
-            :class="{ 'is-danger': action.danger }"
-            @click="action.click">{{ action.label }}</div>
-          <div class="um-sheet__cancel" @click="closeUserActions">取消</div>
+      <template #overlay>
+        <div v-if="actionSheet.visible" class="um-sheet-mask" @click="closeUserActions">
+          <div class="um-sheet" @click.stop>
+            <div class="um-sheet__title">{{ actionSheet.user && actionSheet.user.loginName }}</div>
+            <div
+              v-for="action in mobileSheetActions"
+              :key="action.key"
+              class="um-sheet__item"
+              :class="{ 'is-danger': action.danger }"
+              @click="action.click">{{ action.label }}</div>
+            <div class="um-sheet__cancel" @click="closeUserActions">取消</div>
+          </div>
         </div>
-      </div>
-    </div>
+      </template>
+    </mobile-sidebar-page>
 
     <!-- ==================== 电脑端布局 ==================== -->
     <a-row v-else :gutter="24">
@@ -141,8 +148,8 @@
   import {getCurrentSystemConfig} from '@/api/api'
   import {JeecgListMixin} from '@/mixins/JeecgListMixin'
   import JInput from '@/components/jeecg/JInput'
-  import {setMobileHeaderActions, clearMobileHeaderActions} from '@/utils/mobilePageHeader'
-  import MobileSideNav from '@/components/mobile/MobileSideNav'
+  import MobileSidebarPage from '@/components/mobile/MobileSidebarPage'
+  import MobileHeaderActions from '@/components/mobile/MobileHeaderActions'
   export default {
     name: "UserList",
     mixins: [JeecgListMixin],
@@ -152,7 +159,8 @@
       UserCustomerModal,
       UserResetModal,
       JInput,
-      MobileSideNav
+      MobileSidebarPage,
+      MobileHeaderActions
     },
     data() {
       return {
@@ -227,23 +235,9 @@
         this.loadData(1)
       }
       window.addEventListener('resize', this._onResize)
-      this.registerMobileHeaderAction()
-    },
-    activated() {
-      this.registerMobileHeaderAction()
-    },
-    deactivated() {
-      clearMobileHeaderActions()
     },
     beforeDestroy() {
       window.removeEventListener('resize', this._onResize)
-      clearMobileHeaderActions()
-    },
-    watch: {
-      // 权限数据异步返回后刷新全局顶栏按钮
-      canManage() {
-        this.registerMobileHeaderAction()
-      }
     },
     computed: {
       // 手机端角色导航：从用户数据中按角色去重
@@ -265,7 +259,7 @@
           this.mobileRoles.map(role => ({ value: role, label: role }))
         )
       },
-      /** 左侧导航数据：只提供业务数据，结构与样式由 MobileSideNav 统一渲染 */
+      /** 左侧导航数据：只提供业务数据，结构与样式由 MobileSidebarPage 统一渲染 */
       sideNavItems() {
         return this.mobileRoleNav.map(item => ({
           key: item.value === '' ? '__all__' : item.value,
@@ -286,6 +280,12 @@
       canManage() {
         return this.btnEnableList.indexOf(1) > -1
       },
+      // 手机端顶栏操作按钮：新增
+      mobileHeaderActions() {
+        return [
+          { key: 'add', icon: 'plus', title: '新增', primary: true, visible: this.canManage, click: this.handleAdd }
+        ]
+      },
       // 手机端卡片操作面板项：按权限与系统开关动态生成
       mobileSheetActions() {
         const actions = [{ key: 'edit', label: '编辑', click: this.sheetEdit }]
@@ -303,14 +303,6 @@
       }
     },
     methods: {
-      // 手机端新增按钮交给全局顶栏渲染，页面不再自绘顶栏
-      registerMobileHeaderAction() {
-        setMobileHeaderActions(
-          this.canManage
-            ? [{ key: 'add', icon: 'plus', handler: this.handleAdd }]
-            : []
-        )
-      },
       // 手机端一次拉取全部用户（需按角色分组）；电脑端恢复分页
       loadData(arg) {
         this.ipagination.pageSize = this.isNarrowScreen ? 1000 : this.desktopPageSize
@@ -336,7 +328,7 @@
       selectRole(role) {
         this.activeRole = role
         this.$nextTick(() => {
-          if (this.$refs.feed) this.$refs.feed.scrollTop = 0
+          if (this.$refs.page) this.$refs.page.scrollContentTop()
         })
       },
       openUserActions(item) {
@@ -429,33 +421,9 @@
   @import '~@assets/less/common.less';
 
   /* ==================== 手机端：左角色导航 + 右用户卡片 ==================== */
-  /* 手机端页面：位于全局顶栏（49px）下方 */
-  .um-page {
-    position: fixed;
-    top: 49px;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    display: flex;
-    flex-direction: column;
-    background: #fff;
-    overflow: hidden;
-    z-index: 9;
-  }
-  /* 左右分栏：height:0 + flex-grow 撑开，兼容部分 iOS 内核 */
-  .um-body {
-    display: flex;
-    height: 0;
-    flex-grow: 1;
-    min-height: 0;
-  }
-  /* 右侧用户卡片流：独立滚动 */
+  /* 右侧用户卡片流（页面骨架、留白、滚动由 MobileSidebarPage 统一提供） */
   .um-feed {
-    flex: 1;
     min-width: 0;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    padding: 4px 12px 16px;
   }
   .um-card {
     display: flex;

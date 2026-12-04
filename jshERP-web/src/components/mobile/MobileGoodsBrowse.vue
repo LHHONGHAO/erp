@@ -7,6 +7,7 @@
   -->
   <mobile-search-layout
     ref="layout"
+    class="mgb-layout"
     :value="value"
     :placeholder="searchPlaceholder"
     :auto-scan-close="autoScanClose"
@@ -465,16 +466,22 @@ export default {
 /* 左侧二级类目导航 + 商品流：左右分栏，商品流自带滚动。
    高度用 height:0 + flex-grow 撑开：部分 iOS 内核对嵌套 flex-basis:0% 按内容解析高度，
    会导致导航溢出、商品流没有可滚动区域（上下滑不动），不能用 flex:1 简写 */
+/* 页面内边距统一由 .mgb-body 提供，避免与搜索布局内边距叠加放大左右留白 */
+.mgb-layout {
+  padding: 0;
+}
 .mgb-body {
   display: flex;
+  gap: 8px;
   height: 0;
   flex-grow: 1;
   min-height: 0;
+  /* 左右留白收窄到 8px，侧边栏与商品卡片更贴近屏幕边缘 */
+  padding: 12px 8px 0;
 }
-/* 商品流：与左侧导航之间留白 12px */
+/* 商品流：与左侧导航之间留白由 .mgb-body 的 gap 统一控制 */
 .mgb-feed {
   flex: 1;
   min-width: 0;
-  padding-left: 12px;
 }
 </style>

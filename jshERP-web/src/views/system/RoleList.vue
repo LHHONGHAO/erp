@@ -1,93 +1,88 @@
 <template>
   <div class="role-list-page">
-    <!-- ==================== 手机端：标准手机页面 ==================== -->
-    <mobile-search-page
+    <!-- ==================== 手机端：标准有侧边栏页面 ==================== -->
+    <mobile-sidebar-page
       v-if="isNarrowScreen"
+      ref="page"
       v-model="mobileKeyword"
       title="角色管理"
+      nav-title="角色"
+      :nav-items="sideNavItems"
+      :active-key="mobileRole && mobileRole.id"
+      :nav-empty-text="loading ? '' : '暂无角色'"
       placeholder="搜索角色名称"
-      scroll-body
       :filter-visible.sync="mobileFilterVisible"
       @back="$router.back()"
       @search="mobileSearch"
-      @filter-clear="resetMobileFilter">
+      @filter-clear="resetMobileFilter"
+      @nav-select="onSideNavSelect">
       <template #actions>
         <mobile-header-actions :actions="mobileHeaderActions" />
       </template>
 
-      <div class="rl-mobile">
-        <div v-if="loading" class="rl-loading">加载中...</div>
-        <div class="rl-split">
-          <!-- 左侧：角色名称按钮 -->
-          <mobile-side-nav
-            :items="sideNavItems"
-            :active-key="mobileRole && mobileRole.id"
-            :empty-text="loading ? '' : '暂无角色'"
-            @select="onSideNavSelect" />
+      <div v-if="loading" class="rl-loading">加载中...</div>
 
-          <!-- 右侧：角色详情与操作卡片 -->
-          <main class="rl-main">
-            <template v-if="mobileRole">
-              <section class="rl-card">
-                <div class="rl-card-head">
-                  <span class="rl-role-name">{{ mobileRole.name }}</span>
-                  <span class="rl-tag" :class="{ off: !mobileRole.enabled }">{{ mobileRole.enabled ? '启用' : '禁用' }}</span>
-                </div>
-                <div class="rl-row"><span class="rl-k">数据类型</span><span class="rl-v">{{ mobileRole.type || '-' }}</span></div>
-                <div class="rl-row"><span class="rl-k">价格屏蔽</span><span class="rl-v">{{ mobileRole.priceLimitStr || '无' }}</span></div>
-                <div class="rl-row"><span class="rl-k">备注</span><span class="rl-v">{{ mobileRole.description || '-' }}</span></div>
-                <div class="rl-row"><span class="rl-k">排序</span><span class="rl-v">{{ mobileRole.sort }}</span></div>
-              </section>
+      <!-- 右侧：角色详情与操作卡片 -->
+      <main class="rl-main">
+        <template v-if="mobileRole">
+          <section class="rl-card">
+            <div class="rl-card-head">
+              <span class="rl-role-name">{{ mobileRole.name }}</span>
+              <span class="rl-tag" :class="{ off: !mobileRole.enabled }">{{ mobileRole.enabled ? '启用' : '禁用' }}</span>
+            </div>
+            <div class="rl-row"><span class="rl-k">数据类型</span><span class="rl-v">{{ mobileRole.type || '-' }}</span></div>
+            <div class="rl-row"><span class="rl-k">价格屏蔽</span><span class="rl-v">{{ mobileRole.priceLimitStr || '无' }}</span></div>
+            <div class="rl-row"><span class="rl-k">备注</span><span class="rl-v">{{ mobileRole.description || '-' }}</span></div>
+            <div class="rl-row"><span class="rl-k">排序</span><span class="rl-v">{{ mobileRole.sort }}</span></div>
+          </section>
 
-              <section class="rl-card">
-                <div class="rl-actions">
-                  <button type="button" class="rl-action" :class="{ active: mobileSection === 'menu' }" @click="toggleMobileSection('menu')">分配菜单</button>
-                  <button type="button" class="rl-action" :class="{ active: mobileSection === 'btn' }" @click="toggleMobileSection('btn')">分配按钮</button>
-                </div>
-              </section>
+          <section class="rl-card">
+            <div class="rl-actions">
+              <button type="button" class="rl-action" :class="{ active: mobileSection === 'menu' }" @click="toggleMobileSection('menu')">分配菜单</button>
+              <button type="button" class="rl-action" :class="{ active: mobileSection === 'btn' }" @click="toggleMobileSection('btn')">分配按钮</button>
+            </div>
+          </section>
 
-              <!-- 菜单权限卡片 -->
-              <section v-if="mobileSection === 'menu'" class="rl-card">
-                <div class="rl-section-head">
-                  <span class="rl-section-title">菜单权限</span>
-                  <span class="rl-section-sub">已选 {{ mobileMenuKeys.length }} 项</span>
-                </div>
-                <div v-if="mobileMenuOptions.length" class="rl-grid">
-                  <button
-                    v-for="m in mobileMenuOptions"
-                    :key="m.key"
-                    type="button"
-                    class="rl-perm"
-                    :class="{ selected: mobileMenuKeys.indexOf(m.key) > -1 }"
-                    @click="toggleMobileMenu(m.key)">{{ m.title }}</button>
-                </div>
-                <div v-else class="rl-empty">该角色暂无可分配菜单</div>
-                <a-button class="rl-save" block type="primary" :loading="mobileSavingMenu" @click="saveMobileMenu">保存菜单权限</a-button>
-              </section>
+          <!-- 菜单权限卡片 -->
+          <section v-if="mobileSection === 'menu'" class="rl-card">
+            <div class="rl-section-head">
+              <span class="rl-section-title">菜单权限</span>
+              <span class="rl-section-sub">已选 {{ mobileMenuKeys.length }} 项</span>
+            </div>
+            <div v-if="mobileMenuOptions.length" class="rl-grid">
+              <button
+                v-for="m in mobileMenuOptions"
+                :key="m.key"
+                type="button"
+                class="rl-perm"
+                :class="{ selected: mobileMenuKeys.indexOf(m.key) > -1 }"
+                @click="toggleMobileMenu(m.key)">{{ m.title }}</button>
+            </div>
+            <div v-else class="rl-empty">该角色暂无可分配菜单</div>
+            <a-button class="rl-save" block type="primary" :loading="mobileSavingMenu" @click="saveMobileMenu">保存菜单权限</a-button>
+          </section>
 
-              <!-- 按钮权限卡片 -->
-              <section v-if="mobileSection === 'btn'" class="rl-card">
-                <div class="rl-section-head">
-                  <span class="rl-section-title">按钮权限</span>
-                  <span class="rl-section-sub">已选 {{ mobileBtnCount }} 项</span>
-                </div>
-                <div v-if="mobileBtnRows.length" class="rl-grid">
-                  <button
-                    v-for="b in mobileBtnOptions"
-                    :key="b.code"
-                    type="button"
-                    class="rl-perm"
-                    :class="{ selected: !!mobileBtnSelected[b.code] }"
-                    @click="toggleMobileBtn(b.code)">{{ b.label }}</button>
-                </div>
-                <div v-else class="rl-empty">请先为该角色分配菜单</div>
-                <a-button class="rl-save" block type="primary" :loading="mobileSavingBtn" :disabled="!mobileBtnRows.length" @click="saveMobileBtns">保存按钮权限</a-button>
-              </section>
-            </template>
-            <div v-else class="rl-main-empty">请选择左侧角色</div>
-          </main>
-        </div>
-      </div>
+          <!-- 按钮权限卡片 -->
+          <section v-if="mobileSection === 'btn'" class="rl-card">
+            <div class="rl-section-head">
+              <span class="rl-section-title">按钮权限</span>
+              <span class="rl-section-sub">已选 {{ mobileBtnCount }} 项</span>
+            </div>
+            <div v-if="mobileBtnRows.length" class="rl-grid">
+              <button
+                v-for="b in mobileBtnOptions"
+                :key="b.code"
+                type="button"
+                class="rl-perm"
+                :class="{ selected: !!mobileBtnSelected[b.code] }"
+                @click="toggleMobileBtn(b.code)">{{ b.label }}</button>
+            </div>
+            <div v-else class="rl-empty">请先为该角色分配菜单</div>
+            <a-button class="rl-save" block type="primary" :loading="mobileSavingBtn" :disabled="!mobileBtnRows.length" @click="saveMobileBtns">保存按钮权限</a-button>
+          </section>
+        </template>
+        <div v-else class="rl-main-empty">请选择左侧角色</div>
+      </main>
 
       <template #filter-extra>
         <div class="rl-filter-field">
@@ -100,7 +95,7 @@
       <template #overlay>
         <role-modal ref="modalForm" @ok="modalFormOk"></role-modal>
       </template>
-    </mobile-search-page>
+    </mobile-sidebar-page>
 
     <!-- ==================== 电脑端布局（保持原样） ==================== -->
     <a-row v-else :gutter="24">
@@ -203,9 +198,8 @@
   import RoleModal from './modules/RoleModal'
   import RoleFunctionModal from './modules/RoleFunctionModal'
   import RolePushBtnModal from './modules/RolePushBtnModal'
-  import MobileSearchPage from '@/components/mobile/MobileSearchPage'
+  import MobileSidebarPage from '@/components/mobile/MobileSidebarPage'
   import MobileHeaderActions from '@/components/mobile/MobileHeaderActions'
-  import MobileSideNav from '@/components/mobile/MobileSideNav'
   import { JeecgListMixin } from '@/mixins/JeecgListMixin'
   import JDate from '@/components/jeecg/JDate'
   import { getAction } from '@/api/manage'
@@ -218,9 +212,8 @@
       RoleFunctionModal,
       RolePushBtnModal,
       JDate,
-      MobileSearchPage,
-      MobileHeaderActions,
-      MobileSideNav
+      MobileSidebarPage,
+      MobileHeaderActions
     },
     data () {
       return {
@@ -312,7 +305,7 @@
       importExcelUrl: function(){
         return `${window._CONFIG['domianURL']}/${this.url.importExcelUrl}`;
       },
-      /** 左侧角色导航数据：只提供业务数据，结构与样式由 MobileSideNav 统一渲染 */
+      /** 左侧角色导航数据：只提供业务数据，结构与样式由 MobileSidebarPage 统一渲染 */
       sideNavItems() {
         return (this.dataSource || []).map(role => ({ key: role.id, label: role.name, role }))
       },
@@ -454,6 +447,9 @@
       /** 左侧导航点击：转交给角色选中逻辑 */
       onSideNavSelect(item) {
         this.selectMobileRole(item.role)
+        this.$nextTick(() => {
+          if (this.$refs.page) this.$refs.page.scrollContentTop()
+        })
       },
       /** 选中角色：加载该角色的菜单与按钮权限，默认展开第一个卡片（分配菜单） */
       selectMobileRole(role) {
@@ -638,24 +634,13 @@
   }
 
   /* ==================== 手机端 ==================== */
-  .rl-mobile {
-    padding: 12px 12px 0;
-    box-sizing: border-box;
-  }
   .rl-loading {
     padding: 6px 0 10px;
     text-align: center;
     font-size: 13px;
     color: #999;
   }
-  .rl-split {
-    display: flex;
-    gap: 8px;
-    align-items: stretch;
-  }
   .rl-main {
-    flex: 1;
-    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 8px;

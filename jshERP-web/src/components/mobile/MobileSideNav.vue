@@ -4,6 +4,7 @@
     ref="nav"
     class="erp-side-nav"
     :class="{ 'erp-side-nav--above-fab': aboveFab }">
+    <div v-if="title" class="erp-side-nav__title">{{ title }}</div>
     <div
       v-for="item in items"
       :key="item.key"
@@ -32,6 +33,8 @@
 export default {
   name: 'MobileSideNav',
   props: {
+    /** 侧边栏标题（业务数据，如「角色」「类目」） */
+    title: { type: String, default: '' },
     items: { type: Array, default: () => [] },
     activeKey: { type: [String, Number], default: null },
     aboveFab: { type: Boolean, default: false },
@@ -69,6 +72,16 @@ export default {
   border-radius: 8px;
   overflow-y: auto;
   padding: 4px 0 12px;
+}
+
+.erp-side-nav__title {
+  padding: 10px 4px 6px;
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 500;
+  color: #9aa3af;
+  text-align: center;
+  letter-spacing: 1px;
 }
 
 .erp-side-nav__item {

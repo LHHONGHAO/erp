@@ -649,34 +649,47 @@
     align-items: flex-start;
   }
   .rl-side {
-    width: 96px;
-    flex: 0 0 96px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+    width: 92px;
+    flex: 0 0 92px;
+    background: #f7f8fa;
+    border-radius: 8px;
+    padding: 4px 0;
+    overflow-y: auto;
   }
   .rl-role {
+    position: relative;
     width: 100%;
-    padding: 10px 8px;
+    padding: 11px 4px;
     box-sizing: border-box;
-    border: 1px solid #e8e8e8;
-    border-radius: 8px;
-    background: #fff;
-    color: #8c8c8c;
-    font-size: 14px;
-    line-height: 20px;
-    text-align: left;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    color: #52525b;
+    font-size: 13px;
+    line-height: 1.4;
+    text-align: center;
+    white-space: normal;
+    word-break: break-all;
     cursor: pointer;
-    transition: background .12s ease, color .12s ease, border-color .12s ease;
+    margin: 0 2px;
+    border-radius: 4px;
+    transition: background .12s ease, color .12s ease;
   }
   .rl-role.active {
+    background: #fff;
+    color: #171717;
+    font-weight: 600;
+  }
+  .rl-role.active::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3px;
+    height: 18px;
     background: #1890ff;
-    border-color: #1890ff;
-    color: #fff;
-    font-weight: 500;
+    border-radius: 0 2px 2px 0;
   }
   .rl-side-empty {
     padding: 12px 4px;

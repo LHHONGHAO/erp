@@ -81,12 +81,12 @@ public interface ComboMapper {
             "m.name, m.standard, m.unit, s.sku_code AS skuCode, s.spec_summary AS spec, " +
             "s.commodity_decimal AS price, " +
             "COALESCE((SELECT ss.image_url FROM sku_spec ss WHERE ss.sku_id = s.id " +
-            "AND ss.image_url IS NOT NULL AND ss.image_url <> '' LIMIT 1), s.image_url) AS imgUrl, " +
+            "AND ss.image_url IS NOT NULL AND ss.image_url != '' LIMIT 1), s.image_url) AS imgUrl, " +
             "COALESCE((SELECT SUM(cs.current_number) FROM jsh_material_current_stock cs " +
             "WHERE cs.material_id = gi.material_id AND cs.sku_id = gi.sku_id " +
-            "AND IFNULL(cs.delete_flag, '0') <> '1'), 0) AS stock " +
+            "AND IFNULL(cs.delete_flag, '0') != '1'), 0) AS stock " +
             "FROM jsh_combo_group_item gi " +
-            "LEFT JOIN jsh_material m ON m.id = gi.material_id AND IFNULL(m.delete_flag, '0') <> '1' " +
+            "LEFT JOIN jsh_material m ON m.id = gi.material_id AND IFNULL(m.delete_flag, '0') != '1' " +
             "LEFT JOIN sku s ON s.id = gi.sku_id AND s.deleted_at IS NULL " +
             "WHERE gi.group_id = #{groupId} AND gi.tenant_id = #{tenantId} " +
             "AND IFNULL(gi.delete_flag, '0') = '0' ORDER BY gi.sort_no, gi.id")
@@ -173,7 +173,7 @@ public interface ComboMapper {
             "s.commodity_decimal AS retailPrice " +
             "FROM jsh_combo_sku_item si " +
             "JOIN sku s ON s.id = si.sku_id AND s.deleted_at IS NULL " +
-            "JOIN jsh_material m ON m.id = si.material_id AND IFNULL(m.delete_flag, '0') <> '1' " +
+            "JOIN jsh_material m ON m.id = si.material_id AND IFNULL(m.delete_flag, '0') != '1' " +
             "WHERE si.combo_sku_id = #{comboSkuId} AND si.tenant_id = #{tenantId} " +
             "AND IFNULL(si.delete_flag, '0') = '0' ORDER BY si.id")
     List<Map<String, Object>> selectSkuItemDetails(@Param("comboSkuId") Long comboSkuId,
@@ -186,8 +186,8 @@ public interface ComboMapper {
             "  SELECT di.combo_sku_id, di.combo_name, di.combo_group,",
             "         MAX(di.combo_qty) AS combo_qty, SUM(di.all_price) AS combo_amount",
             "  FROM jsh_depot_item di",
-            "  JOIN jsh_depot_head dh ON dh.id = di.header_id AND IFNULL(dh.delete_flag, '0') <> '1'",
-            "  WHERE di.tenant_id = #{tenantId} AND IFNULL(di.delete_flag, '0') <> '1'",
+            "  JOIN jsh_depot_head dh ON dh.id = di.header_id AND IFNULL(dh.delete_flag, '0') != '1'",
+            "  WHERE di.tenant_id = #{tenantId} AND IFNULL(di.delete_flag, '0') != '1'",
             "  AND di.combo_sku_id IS NOT NULL",
             "  AND (dh.sub_type = '销售' OR dh.sub_type = '零售')",
             "  <if test='beginTime != null'> AND dh.oper_time &gt;= #{beginTime}</if>",

@@ -90,7 +90,7 @@
             <span class="cc-group-title">套餐SKU</span>
             <span class="cc-count">共 {{ activeSkus.length }} 个</span>
           </div>
-          <div class="cc-tip">左滑可删除，价格可直接编辑</div>
+          <div class="cc-tip">点击卡片多选，价格在下方统一设置</div>
 
           <div v-if="activeSkus.length" class="cc-sku-list">
             <div
@@ -101,23 +101,18 @@
               <div class="cc-sku-delete" @click="removeSku(sku)">删除</div>
               <div
                 class="cc-sku-content"
+                :class="{ 'is-on': selectedSkuKeys[sku.key], 'is-batch': pricedSkuKeys[sku.key] }"
                 :style="skuStyle(sku)"
                 @pointerdown="onPointerDown(sku, $event)"
                 @pointermove="onPointerMove(sku, $event)"
                 @pointerup="onPointerUp(sku, $event)"
-                @pointercancel="onPointerUp(sku, $event)">
+                @pointercancel="onPointerUp(sku, $event)"
+                @click="onSkuClick(sku)">
                 <div class="cc-sku-main">
-                  <div class="cc-sku-name">{{ sku.name }}</div>
-                  <div class="cc-sku-spec">规格：{{ sku.spec }}</div>
-                  <div class="cc-sku-meta">套餐SKU：{{ sku.code }}</div>
+                  <div class="cc-sku-name">{{ sku.title }}</div>
+                  <div v-for="(line, lineIndex) in sku.lines" :key="lineIndex" class="cc-sku-line">{{ line }}</div>
                 </div>
-                <span class="cc-sku-price">
-                  ¥<input
-                    class="cc-sku-price-input"
-                    :value="money(sku.price)"
-                    inputmode="decimal"
-                    @change="onPriceChange(sku, $event)" />
-                </span>
+                <span v-if="pricedSkuKeys[sku.key]" class="cc-sku-price">¥{{ money(sku.price) }}</span>
               </div>
             </div>
           </div>
@@ -127,6 +122,21 @@
       </div>
 
       <template slot="footer">
+        <div class="cc-price-bar">
+          <div class="cc-price-status">已选 {{ selectedCount }} 个 · 已设置 {{ pricedCount }}/{{ activeSkus.length }}</div>
+          <div class="cc-price-row">
+            <label class="cc-price-input">
+              <span>¥</span>
+              <input
+                v-model="batchPrice"
+                type="text"
+                inputmode="decimal"
+                placeholder="输入价格"
+                @keyup.enter="applyBatchPrice" />
+            </label>
+            <a-button type="primary" class="cc-batch-btn" @click="applyBatchPrice">批量设置</a-button>
+          </div>
+        </div>
         <div class="cc-footer">
           <a-button class="cc-footer-btn" @click="handleCancel">取消</a-button>
           <a-button class="cc-footer-btn" type="primary" :loading="saving" @click="handleSave">保存</a-button>
@@ -177,9 +187,17 @@ export default {
       skuPriceMap: {},
       // 已删除的套餐SKU键
       deletedSkuKeys: {},
+      // 当前选中的套餐SKU键（点击卡片多选）
+      selectedSkuKeys: {},
+      // 已设置过价格的套餐SKU键（卡片红色标记）
+      pricedSkuKeys: {},
+      // 底部批量价格输入值
+      batchPrice: '',
       openSkuKey: null,
       dragMap: {},
       swipe: null,
+      // 本次指针操作是否发生了左滑，用于区分点击与滑动
+      swipeMoved: false,
       pickerVisible: false,
       pickerGroupKey: null,
       pickerInitial: []
@@ -209,11 +227,19 @@ export default {
         const key = items.map((item, groupIndex) => groupIndex + ':' + item.skuId).join('|')
         const originalTotal = items.reduce((sum, item) => sum + (Number(item.price) || 0), 0)
         const saved = this.skuPriceMap[key]
+        const specText = items[0] ? (items[0].spec || '默认规格') : '默认规格'
         return {
           key,
           code: 'TC-' + this.pad(index + 1),
+          title: String(this.form.name || '').trim() || '套餐商品',
+          // 每个组件商品一行：商品名（规格）
+          lines: items.map(item => {
+            const name = String(item.name || '').trim() || '商品'
+            const spec = String(item.spec || '').trim() || '默认规格'
+            return name + '（' + spec + '）'
+          }),
           name: ((this.form.name || '') + ' ' + items.map(item => item.name).join('/')).trim(),
-          spec: items[0] ? (items[0].spec || '默认规格') : '默认规格',
+          spec: specText,
           price: saved != null ? Number(saved) : this.round2(originalTotal),
           headImage: this.headImageOf(items),
           items
@@ -222,6 +248,14 @@ export default {
     },
     activeSkus() {
       return this.combos.filter(sku => !this.deletedSkuKeys[sku.key])
+    },
+    /** 已选套餐SKU数量 */
+    selectedCount() {
+      return this.activeSkus.filter(sku => this.selectedSkuKeys[sku.key]).length
+    },
+    /** 已设置价格的套餐SKU数量 */
+    pricedCount() {
+      return this.activeSkus.filter(sku => this.pricedSkuKeys[sku.key]).length
     }
   },
   watch: {
@@ -248,6 +282,9 @@ export default {
       }
       this.skuPriceMap = {}
       this.deletedSkuKeys = {}
+      this.selectedSkuKeys = {}
+      this.pricedSkuKeys = {}
+      this.batchPrice = ''
       this.openSkuKey = null
       this.dragMap = {}
 
@@ -261,7 +298,11 @@ export default {
         }))
         ;(record.skus || []).forEach(sku => {
           const key = sku.key || sku.comboKey
-          if (key) this.$set(this.skuPriceMap, key, Number(sku.price) || 0)
+          if (key) {
+            this.$set(this.skuPriceMap, key, Number(sku.price) || 0)
+            // 编辑已有套餐：已保存的价格直接以红色标记
+            this.$set(this.pricedSkuKeys, key, true)
+          }
         })
       } else {
         this.groups = []
@@ -388,14 +429,41 @@ export default {
     /** 套餐SKU左滑删除 */
     removeSku(sku) {
       this.$set(this.deletedSkuKeys, sku.key, true)
+      this.$delete(this.selectedSkuKeys, sku.key)
+      this.$delete(this.pricedSkuKeys, sku.key)
       this.openSkuKey = null
     },
-    onPriceChange(sku, event) {
-      let value = Number(event.target.value)
-      if (isNaN(value) || value < 0) value = 0
-      value = this.round2(value)
-      this.$set(this.skuPriceMap, sku.key, value)
-      event.target.value = this.money(value)
+    /** 点击卡片：切换多选（左滑或已展开删除时不触发） */
+    onSkuClick(sku) {
+      if (this.swipeMoved) {
+        this.swipeMoved = false
+        return
+      }
+      if (this.openSkuKey === sku.key) {
+        this.openSkuKey = null
+        return
+      }
+      this.$set(this.selectedSkuKeys, sku.key, !this.selectedSkuKeys[sku.key])
+    },
+    /** 批量设置：把底部输入的价格写入所有选中的套餐SKU */
+    applyBatchPrice() {
+      const keys = this.activeSkus
+        .filter(sku => this.selectedSkuKeys[sku.key])
+        .map(sku => sku.key)
+      if (!keys.length) {
+        this.$message.warning('请先点击卡片选择套餐SKU')
+        return
+      }
+      const value = this.round2(parseFloat(String(this.batchPrice).replace(/[^0-9.]/g, '')))
+      if (!(value > 0)) {
+        this.$message.warning('请输入大于 0 的价格')
+        return
+      }
+      keys.forEach(key => {
+        this.$set(this.skuPriceMap, key, value)
+        this.$set(this.pricedSkuKeys, key, true)
+      })
+      this.$message.success('已为 ' + keys.length + ' 个套餐SKU设置价格')
     },
     skuStyle(sku) {
       if (this.dragMap[sku.key] != null) {
@@ -409,7 +477,7 @@ export default {
       }
     },
     onPointerDown(sku, event) {
-      if (event.target && event.target.closest && event.target.closest('input')) return
+      this.swipeMoved = false
       const base = this.openSkuKey === sku.key ? -64 : 0
       this.swipe = {
         key: sku.key,
@@ -446,6 +514,7 @@ export default {
       const x = this.dragMap[sku.key] != null ? this.dragMap[sku.key] : swipe.base
       let open = x < -32
       if (!swipe.horizontal && swipe.base < 0) open = false
+      this.swipeMoved = !!swipe.horizontal
       this.openSkuKey = open ? sku.key : null
       this.$delete(this.dragMap, sku.key)
       this.swipe = null
@@ -836,9 +905,22 @@ export default {
   gap: 8px;
   padding: 9px 10px;
   background: #fff;
-  transition: transform 0.18s ease;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  box-sizing: border-box;
+  transition: transform 0.18s ease, border-color 0.12s ease, background-color 0.12s ease;
   touch-action: pan-y;
   user-select: none;
+}
+/* 已批量设置价格的卡片：红色标记 */
+.cc-sku-content.is-batch {
+  border-color: #e8463a;
+  background: #fff1f0;
+}
+/* 选中态优先显示蓝色 */
+.cc-sku-content.is-on {
+  border-color: #1677ff;
+  background: #eaf2ff;
 }
 
 .cc-sku-main {
@@ -851,38 +933,73 @@ export default {
   color: #222;
   line-height: 19px;
 }
-.cc-sku-spec {
+.cc-sku-line {
   margin-top: 1px;
   font-size: 11px;
   color: #595959;
   line-height: 16px;
-}
-.cc-sku-meta {
-  margin-top: 1px;
-  font-size: 11px;
-  color: #8c8c8c;
+  overflow-wrap: anywhere;
 }
 
 .cc-sku-price {
   flex: none;
+  color: #e8463a;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 底部批量价格栏 */
+.cc-price-bar {
+  padding: 8px 12px 0;
+  background: #fff;
+}
+.cc-price-status {
+  margin-bottom: 6px;
+  font-size: 11px;
+  line-height: 16px;
+  color: #8c8c8c;
+}
+.cc-price-row {
   display: flex;
   align-items: center;
-  gap: 1px;
-  color: #1890ff;
+  gap: 10px;
+}
+.cc-price-input {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid #d9d9d9;
+  border-radius: 8px;
+  box-sizing: border-box;
+  background: #fff;
+}
+.cc-price-input:focus-within {
+  border-color: #1677ff;
+}
+.cc-price-input span {
+  color: #8c8c8c;
   font-size: 14px;
+}
+.cc-price-input input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #222;
+  font-size: 16px;
   font-weight: 600;
 }
-.cc-sku-price-input {
-  width: 54px;
-  padding: 0 0 1px;
-  border: none;
-  border-bottom: 1px dashed #91caff;
-  outline: none;
-  background: transparent;
-  color: #1890ff;
+.cc-batch-btn {
+  flex: none;
+  height: 40px;
+  border-radius: 8px;
   font-size: 14px;
-  font-weight: 600;
-  text-align: right;
 }
 
 .cc-footer {

@@ -450,12 +450,12 @@
           this.selectMobileRole(list[0])
         }
       },
-      /** 选中角色：加载该角色的菜单与按钮权限 */
+      /** 选中角色：加载该角色的菜单与按钮权限，默认展开第一个卡片（分配菜单） */
       selectMobileRole(role) {
         if (!role) return
         this.mobileRole = role
         this.selectedRowKeys = [role.id]
-        this.mobileSection = ''
+        this.mobileSection = 'menu'
         this.mobileMenuOptions = []
         this.mobileMenuKeys = []
         this.mobileBtnRows = []

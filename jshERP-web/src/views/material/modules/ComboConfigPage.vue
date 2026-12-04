@@ -425,10 +425,10 @@ export default {
       return value.trim()
     },
     /**
-     * 规格值取全：支持两种分隔
-     *   - SKU picker 返回：换行分隔「颜色：岸芷叮蓝-云雾蓝\n被套：200x230」
-     *   - 其他来源：分号分隔「颜色:岸芷叮蓝-云雾蓝;被套:200x230」
-     * 解析后只取冒号后的值，用 / 连接
+     * 规格值：每个维度只取第 1 个规格值，用 / 连接
+     *   - 维度间分隔：; 或 \n（颜色:岸芷叮蓝-云雾蓝;规格:200x230cm/245x250cm）
+     *   - 维度内分隔：/（该维度的多个可选规格值）
+     *   例：颜色:岸芷叮蓝-云雾蓝;规格:200x230cm/245x250cm → 岸芷叮蓝-云雾蓝/200x230cm
      */
     allSpecValues(text) {
       if (text == null) return ''
@@ -440,10 +440,11 @@ export default {
         p = p.trim()
         if (!p) continue
         const colon = p.search(/[:：]/)
-        const val = colon > -1 ? p.slice(colon + 1).trim() : p
+        // 取冒号后的值，再按 / 只取第 1 个规格值
+        let val = colon > -1 ? p.slice(colon + 1).trim() : p
+        val = val.split('/')[0].trim()
         if (val) values.push(val)
       }
-      // 同规格内可能也有 /（如 红/蓝），直接保留即可
       return values.join('/')
     },
     specTextOf(raw) {

@@ -227,15 +227,15 @@ export default {
         const key = items.map((item, groupIndex) => groupIndex + ':' + item.skuId).join('|')
         const originalTotal = items.reduce((sum, item) => sum + (Number(item.price) || 0), 0)
         const saved = this.skuPriceMap[key]
-        const specText = this.firstSpecValue(items[0] ? items[0].spec : '') || '默认规格'
+        const specText = this.allSpecValues(items[0] ? items[0].spec : '') || '默认规格'
         return {
           key,
           code: 'TC-' + this.pad(index + 1),
           title: String(this.form.name || '').trim() || '套餐商品',
-          // 每个组件商品一行：商品名（规格）
+          // 每个组件商品一行：商品名（规格值1/规格值2...）
           lines: items.map(item => {
             const name = String(item.name || '').trim() || '商品'
-            const spec = this.firstSpecValue(item.spec) || '默认规格'
+            const spec = this.allSpecValues(item.spec) || '默认规格'
             return name + '（' + spec + '）'
           }),
           name: ((this.form.name || '') + ' ' + items.map(item => item.name).join('/')).trim(),
@@ -420,6 +420,26 @@ export default {
       // 再按 / 取第一个规格值
       value = value.split('/')[0] || ''
       return value.trim()
+    },
+    /**
+     * 规格值取全：颜色:红/蓝;尺码:L → 红/蓝/L
+     * 多规格 ; 分隔时逐段抽取规格名后的规格值，再用 / 拼接
+     */
+    allSpecValues(text) {
+      if (text == null) return ''
+      const value = String(text).trim()
+      if (!value) return ''
+      const parts = value.split(';')
+      const values = []
+      for (let p of parts) {
+        p = p.trim()
+        if (!p) continue
+        const colon = p.search(/[:：]/)
+        const val = colon > -1 ? p.slice(colon + 1).trim() : p
+        if (val) values.push(val)
+      }
+      // 同规格内可能也有 /（如 红/蓝），直接保留即可
+      return values.join('/')
     },
     specTextOf(raw) {
       if (!raw) return ''

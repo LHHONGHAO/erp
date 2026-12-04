@@ -9,6 +9,8 @@ import com.jsh.erp.utils.ErpInfo;
 import com.jsh.erp.utils.StringUtil;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,6 +36,8 @@ import static com.jsh.erp.utils.ResponseJsonUtil.returnStr;
 @Api(tags = {"套餐"})
 public class ComboController extends BaseController {
 
+    private Logger logger = LoggerFactory.getLogger(ComboController.class);
+
     @Resource
     private ComboService comboService;
 
@@ -41,8 +45,14 @@ public class ComboController extends BaseController {
     @ApiOperation(value = "保存套餐")
     public String save(@RequestBody JSONObject obj, HttpServletRequest request) throws Exception {
         Map<String, Object> objectMap = new HashMap<>();
-        int result = comboService.saveCombo(obj, request);
-        return returnStr(objectMap, result);
+        try {
+            int result = comboService.saveCombo(obj, request);
+            return returnStr(objectMap, result);
+        } catch (Exception e) {
+            logger.error("套餐保存失败: " + e.getMessage(), e);
+            String message = e.getMessage() == null ? "套餐保存失败" : e.getMessage();
+            return returnJson(objectMap, message, ErpInfo.ERROR.code);
+        }
     }
 
     @GetMapping(value = "/list")

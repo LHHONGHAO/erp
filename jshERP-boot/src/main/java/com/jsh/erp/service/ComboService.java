@@ -128,8 +128,36 @@ public class ComboService {
 
         ensureColumn("jsh_combo", "material_id",
                 "ALTER TABLE `jsh_combo` ADD COLUMN `material_id` bigint DEFAULT NULL COMMENT '套餐商品SPU' AFTER `id`");
+        ensureColumn("jsh_combo", "create_time",
+                "ALTER TABLE `jsh_combo` ADD COLUMN `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间'");
+        ensureColumn("jsh_combo_group", "name",
+                "ALTER TABLE `jsh_combo_group` ADD COLUMN `name` varchar(100) DEFAULT NULL COMMENT '卡片名称'");
+        ensureColumn("jsh_combo_group", "show_image",
+                "ALTER TABLE `jsh_combo_group` ADD COLUMN `show_image` bit(1) DEFAULT b'0' COMMENT '是否显示商品图片'");
+        ensureColumn("jsh_combo_group", "sort_no",
+                "ALTER TABLE `jsh_combo_group` ADD COLUMN `sort_no` int DEFAULT 0 COMMENT '排序'");
+        ensureColumn("jsh_combo_group_item", "qty",
+                "ALTER TABLE `jsh_combo_group_item` ADD COLUMN `qty` decimal(24,6) NOT NULL DEFAULT 1 COMMENT '每套数量'");
+        ensureColumn("jsh_combo_group_item", "sort_no",
+                "ALTER TABLE `jsh_combo_group_item` ADD COLUMN `sort_no` int DEFAULT 0 COMMENT '排序'");
         ensureColumn("jsh_combo_sku", "sku_id",
                 "ALTER TABLE `jsh_combo_sku` ADD COLUMN `sku_id` bigint DEFAULT NULL COMMENT 'sku表主键' AFTER `combo_id`");
+        ensureColumn("jsh_combo_sku", "combo_key",
+                "ALTER TABLE `jsh_combo_sku` ADD COLUMN `combo_key` varchar(500) DEFAULT NULL COMMENT '组合键'");
+        ensureColumn("jsh_combo_sku", "sku_code",
+                "ALTER TABLE `jsh_combo_sku` ADD COLUMN `sku_code` varchar(50) DEFAULT NULL COMMENT '套餐SKU编码'");
+        ensureColumn("jsh_combo_sku", "sku_name",
+                "ALTER TABLE `jsh_combo_sku` ADD COLUMN `sku_name` varchar(255) DEFAULT NULL COMMENT '套餐SKU名称'");
+        ensureColumn("jsh_combo_sku", "spec_summary",
+                "ALTER TABLE `jsh_combo_sku` ADD COLUMN `spec_summary` varchar(500) DEFAULT NULL COMMENT '规格'");
+        ensureColumn("jsh_combo_sku", "price",
+                "ALTER TABLE `jsh_combo_sku` ADD COLUMN `price` decimal(24,6) NOT NULL DEFAULT 0 COMMENT '组合价'");
+        ensureColumn("jsh_combo_sku", "head_image",
+                "ALTER TABLE `jsh_combo_sku` ADD COLUMN `head_image` varchar(1000) DEFAULT NULL COMMENT '头图'");
+        ensureColumn("jsh_combo_sku", "sort_no",
+                "ALTER TABLE `jsh_combo_sku` ADD COLUMN `sort_no` int DEFAULT 0 COMMENT '排序'");
+        ensureColumn("jsh_combo_sku_item", "qty",
+                "ALTER TABLE `jsh_combo_sku_item` ADD COLUMN `qty` decimal(24,6) NOT NULL DEFAULT 1 COMMENT '每套用量'");
         ensureColumn("jsh_material", "is_combo",
                 "ALTER TABLE `jsh_material` ADD COLUMN `is_combo` varchar(1) DEFAULT '0' COMMENT '是否套餐商品'");
         ensureColumn("jsh_depot_item", "combo_id",

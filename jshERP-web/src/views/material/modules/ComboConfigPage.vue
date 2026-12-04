@@ -227,7 +227,7 @@ export default {
         const key = items.map((item, groupIndex) => groupIndex + ':' + item.skuId).join('|')
         const originalTotal = items.reduce((sum, item) => sum + (Number(item.price) || 0), 0)
         const saved = this.skuPriceMap[key]
-        const specText = items[0] ? (items[0].spec || '默认规格') : '默认规格'
+        const specText = this.firstSpecValue(items[0] ? items[0].spec : '') || '默认规格'
         return {
           key,
           code: 'TC-' + this.pad(index + 1),
@@ -235,7 +235,7 @@ export default {
           // 每个组件商品一行：商品名（规格）
           lines: items.map(item => {
             const name = String(item.name || '').trim() || '商品'
-            const spec = String(item.spec || '').trim() || '默认规格'
+            const spec = this.firstSpecValue(item.spec) || '默认规格'
             return name + '（' + spec + '）'
           }),
           name: ((this.form.name || '') + ' ' + items.map(item => item.name).join('/')).trim(),
@@ -316,7 +316,7 @@ export default {
         skuId: item.skuId,
         materialId: item.materialId,
         name: item.name || '',
-        spec: item.spec || '',
+        spec: this.firstSpecValue(item.spec || item.specSummary),
         skuCode: item.skuCode || '',
         barCode: item.barCode || '',
         unit: item.unit || '',
@@ -385,7 +385,7 @@ export default {
         skuId,
         materialId,
         name: goods.name || raw.name || '',
-        spec: this.specTextOf(raw) || goods.spec || raw.standard || '',
+        spec: this.specTextOf(raw) || this.firstSpecValue(goods.spec) || '',
         skuCode: raw.skuCode || goods.skuCode || '',
         barCode: raw.mBarCode || raw.barCode || '',
         unit: raw.unit || goods.unit || '',
@@ -404,22 +404,26 @@ export default {
       if (materialId) return String(materialId) + '_' + (skuId || 0)
       return String(skuId || '')
     },
-    /** 规格只保留规格值，多个值用 / 连接 */
+    /**
+     * 规格只保留第一个规格值：
+     * 被套/床单/枕套 → 被套；颜色:红;尺码:L → 红
+     */
+    firstSpecValue(text) {
+      if (text == null) return ''
+      let value = String(text).trim()
+      if (!value) return ''
+      // 多规格以 ; 分隔时取第一段
+      value = value.split(';')[0] || ''
+      // 去掉「规格名：规格值」中的规格名
+      const colon = value.search(/[:：]/)
+      if (colon > -1) value = value.slice(colon + 1)
+      // 再按 / 取第一个规格值
+      value = value.split('/')[0] || ''
+      return value.trim()
+    },
     specTextOf(raw) {
       if (!raw) return ''
-      const merged = getSpecValueMerged(raw)
-      if (merged) return merged
-      if (raw.specSummary) {
-        return String(raw.specSummary)
-          .split(';')
-          .map(part => {
-            const index = part.indexOf(':')
-            return index > -1 ? part.slice(index + 1) : part
-          })
-          .filter(Boolean)
-          .join('/')
-      }
-      return raw.standard || ''
+      return this.firstSpecValue(getSpecValueMerged(raw) || raw.specSummary || raw.standard || '')
     },
     headImageOf(items) {
       const groupIndex = this.groups.findIndex(group => group.showImage)
@@ -531,6 +535,15 @@ export default {
       const emptyGroup = this.groups.find(group => !group.items.length)
       if (emptyGroup) {
         this.$message.warning(emptyGroup.name + '还没有添加商品')
+        return
+      }
+      let invalidGoods = null
+      this.groups.some(group => {
+        invalidGoods = group.items.find(item => !item.materialId || !item.skuId)
+        return !!invalidGoods
+      })
+      if (invalidGoods) {
+        this.$message.warning('商品「' + (invalidGoods.name || '') + '」缺少SKU信息，请移除后重新选择')
         return
       }
       if (!this.activeSkus.length) {

@@ -60,7 +60,9 @@ export default {
           this.$message.error((res && res.message) || '套餐保存失败')
         }
       }).catch(error => {
-        this.$message.error((error && error.message) || '套餐保存失败')
+        const data = error && error.response && error.response.data
+        const message = (data && (data.message || data.error)) || (error && error.message) || '套餐保存失败'
+        this.$message.error(message)
       }).finally(() => {
         this.saving = false
       })

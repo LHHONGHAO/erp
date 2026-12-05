@@ -45,7 +45,8 @@ export function buildGoodsCardModel(row, options) {
   } else {
     specLines = attributes.attributes.map(function(item) {
       const value = (item.values || [])[0] || ''
-      return { label: item.name || '', value: value }
+      // 界面只展示规格值；规格名/specKey 仅在 attributes 里作为业务标识使用
+      return { label: '', value: value }
     }).filter(function(line) { return !!line.value })
   }
 

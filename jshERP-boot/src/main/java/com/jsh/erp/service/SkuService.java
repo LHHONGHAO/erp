@@ -15,7 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * SKU 保存服务
@@ -143,14 +145,21 @@ public class SkuService {
         skuSpecMapper.deleteBySkuId(skuId);
         int sortNo = 1;
         boolean imageAssigned = false;
+        // 规格名是维度唯一标识，同一 SKU 下不允许重复
+        Set<String> seenSpecNames = new HashSet<>();
         if (command.getSpecs() != null) {
             for (SkuSpec spec : command.getSpecs()) {
                 if (spec == null || isBlank(spec.getSpecValue())) {
                     continue;
                 }
+                String specName = isBlank(spec.getSpecName()) ? "" : spec.getSpecName().trim();
+                if (!specName.isEmpty() && !seenSpecNames.add(specName)) {
+                    throw new IllegalStateException("保存SKU失败：规格名称重复 " + specName);
+                }
                 SkuSpec item = new SkuSpec();
                 item.setSkuId(skuId);
-                item.setSpecName("");
+                // 规格名是维度唯一标识，必须原样落库，读取/回填都按它匹配
+                item.setSpecName(specName);
                 item.setSpecValue(spec.getSpecValue().trim());
                 if (!imageAssigned && !isBlank(spec.getImageUrl())) {
                     item.setImageUrl(spec.getImageUrl().trim());

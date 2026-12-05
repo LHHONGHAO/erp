@@ -240,7 +240,8 @@ public class MaterialExtendService {
 
     /**
      * 从 specValues 还原规格明细，顺序与录入顺序一致（saveSku 会重排 sort_no）
-     * specValues 元素格式：{valueText, image, valueCode, ...}
+     * specValues 元素格式：{specKey/specName, valueText, image, valueCode, ...}
+     * specKey 是规格维度的稳定标识，落库到 sku_spec.spec_name，供读取/回填按名称匹配
      */
     private List<SkuSpec> buildSpecs(String specValues) {
         List<SkuSpec> specs = new ArrayList<>();
@@ -262,7 +263,12 @@ public class MaterialExtendService {
                     continue;
                 }
                 SkuSpec spec = new SkuSpec();
-                spec.setSpecName("");
+                // 规格唯一标识只认 specKey / specName，不再兼容旧字段 name
+                String specName = item.getString("specKey");
+                if (StringUtil.isEmpty(specName)) {
+                    specName = item.getString("specName");
+                }
+                spec.setSpecName(specName == null ? "" : specName.trim());
                 spec.setSpecValue(valueText);
                 spec.setImageUrl(item.getString("image"));
                 specs.add(spec);

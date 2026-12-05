@@ -140,7 +140,9 @@ public class SpecRecognizeService {
         JSONArray dimensionList = new JSONArray();
         for (JSONObject dim : dims) {
             JSONObject out = new JSONObject(true);
+            // name 是规格维度的稳定标识（前端传入 specKey），原样回传，前端按它回填
             out.put("name", dim.getString("name"));
+            out.put("specKey", StringUtil.isEmpty(dim.getString("specKey")) ? dim.getString("name") : dim.getString("specKey"));
             out.put("attributeId", dim.get("attributeId"));
             out.put("childNames", dim.getJSONArray("childNames") == null ? new JSONArray() : dim.getJSONArray("childNames"));
             JSONObject childValues = childStandardValues(dim);

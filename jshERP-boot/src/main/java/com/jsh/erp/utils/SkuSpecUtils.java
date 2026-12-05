@@ -49,7 +49,8 @@ public class SkuSpecUtils {
     }
 
     /**
-     * 生成前端渲染用 JSON：[{"value":"红"}]
+     * 生成前端渲染用 JSON：[{"specName":"颜色","value":"红"}]
+     * specName 是规格维度的稳定标识，前端回填/编辑必须按它匹配，不能用数组下标
      */
     public static String buildSpecJson(List<SkuSpec> specs) {
         return buildSpecJson(specs, false);
@@ -67,6 +68,9 @@ public class SkuSpecUtils {
             JSONObject item = new JSONObject(true);
             if (combo) {
                 item.put("combo", true);
+            }
+            if (spec.getSpecName() != null && !spec.getSpecName().trim().isEmpty()) {
+                item.put("specName", spec.getSpecName().trim());
             }
             item.put("value", spec.getSpecValue().trim());
             if (spec.getImageUrl() != null && !spec.getImageUrl().trim().isEmpty()) {

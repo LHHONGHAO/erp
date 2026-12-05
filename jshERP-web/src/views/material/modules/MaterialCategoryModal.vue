@@ -190,10 +190,11 @@
             that.confirmLoading = true;
             let formData = Object.assign(this.model, values);
             // 一级类目同样维护默认单位，直接沿用表单值
-            const configuredModules = this.specModules.map(item => ({
-              enableImage: !!item.enableImage,
-              childNames: (item.childNames || []).map(value => (value || '').trim()).filter(value => !!value)
-            }))
+            const configuredModules = this.specModules.map(item => {
+              const childNames = (item.childNames || []).map(value => (value || '').trim()).filter(value => !!value)
+              const name = (item.name || item.specKey || childNames.join('/') || '').trim()
+              return { specKey: name, name: name, enableImage: !!item.enableImage, childNames: childNames }
+            })
             const duplicatedValue = configuredModules.some(item => {
               const values = item.childNames.map(value => value.toLowerCase())
               return new Set(values).size !== values.length
@@ -247,8 +248,12 @@
           const parsed = JSON.parse(config)
           if (!Array.isArray(parsed)) return []
           return parsed.map(item => typeof item === 'string'
-            ? { enableImage: false, childNames: [item] }
-            : { enableImage: !!item.enableImage, childNames: (item.childNames || []).slice() })
+            ? { specKey: item, name: item, enableImage: false, childNames: [item] }
+            : (() => {
+              const childNames = Array.isArray(item.childNames) ? item.childNames.slice() : []
+              const name = (item.name || item.key || childNames.join('/') || '').trim()
+              return { specKey: name, name: name, enableImage: !!item.enableImage, childNames: childNames }
+            })())
         } catch (e) { return [] }
       },
       // 选择/清空上级目录：清空时规格配置一并清掉

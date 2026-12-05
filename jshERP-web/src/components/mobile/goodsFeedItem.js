@@ -57,7 +57,8 @@ export function toStandardGoods(row) {
     skuId: attributes.skuId || '',
     imgUrl: attributes.image,
     specLines: attributes.attributes.map(function(item) {
-      return { label: item.name || '', value: (item.values || [])[0] || '' }
+      // 界面只展示规格值
+      return { label: '', value: (item.values || [])[0] || '' }
     }).filter(function(line) { return !!line.value }),
     price: attributes.price == null ? '-' : attributes.price,
     stock: attributes.stock == null ? '-' : attributes.stock,

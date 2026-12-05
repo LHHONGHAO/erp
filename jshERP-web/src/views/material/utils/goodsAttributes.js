@@ -75,10 +75,10 @@ function attributesFromText(text) {
   const lines = parseSpecLinesFromText(normalized, 0)
   if (lines.length) {
     return lines.map(function(line) {
-      return { name: line.label || '', values: [line.value] }
+      return { specKey: '', name: line.label || '', values: [line.value] }
     }).filter(function(item) { return !!item.values[0] })
   }
-  return [{ name: '规格', values: [firstSpecValue(normalized)] }]
+  return [{ specKey: '', name: '规格', values: [firstSpecValue(normalized)] }]
 }
 
 /** 规格块 → 属性数组（每个属性只取首值，套餐组合串保留完整内容） */
@@ -88,7 +88,8 @@ function attributesFromBlocks(blocks) {
     const values = ((block && block.values) || []).map(function(value) {
       return value == null ? '' : String(value).trim()
     }).filter(function(value) { return !!value })
-    return { name: name, values: values }
+    // specKey/name 是规格唯一标识，仅用于业务匹配；界面展示只取 values
+    return { specKey: (block && block.specKey) || '', name: name, values: values }
   }).filter(function(item) { return item.values.length > 0 })
 }
 
@@ -100,7 +101,7 @@ function attributesFromSpecLines(specLines) {
     if (typeof line === 'string') {
       const parsed = parseSpecLinesFromText(line, 0)
       parsed.forEach(function(item) {
-        result.push({ name: item.label || '', values: [item.value] })
+        result.push({ specKey: '', name: item.label || '', values: [item.value] })
       })
       return
     }
@@ -110,7 +111,7 @@ function attributesFromSpecLines(specLines) {
     if (!rawValue) return
     // 套餐组合规格「规格N」保留完整组合串，普通属性只取首值
     const value = /^规格\d+$/.test(name) ? rawValue : firstSpecValue(rawValue)
-    if (value) result.push({ name: name, values: [value] })
+    if (value) result.push({ specKey: line.specKey || '', name: name, values: [value] })
   })
   return result
 }
@@ -157,8 +158,9 @@ export function getGoodsAttributes(row, options) {
 
   const name = opt.name != null ? opt.name : billRowName(row)
   const image = opt.image != null ? resolveImage(opt.image) : pickImage(row)
+  // 展示文本只拼接规格值；规格名/标识仅在 attributes 里供业务匹配
   const specText = attributes.map(function(item) {
-    return item.name ? (item.name + '：' + item.values.join('/')) : item.values.join('/')
+    return item.values.join('/')
   }).join('\n')
 
   return {

@@ -104,21 +104,20 @@ function rowSpecBlocks(row) {
   return blocks
 }
 
-/** 商品卡片规格行（字符串数组）：套餐=组合串，普通=属性首值逐行 */
+/** 商品卡片规格行（字符串数组）：套餐=组合串，普通=属性首值逐行（界面只展示规格值） */
 export function buildGoodsCardSpecLines(row) {
   const blocks = rowSpecBlocks(row)
   if (isComboSpecBlocks(blocks)) return comboSpecValuesFromBlocks(blocks)
   if (blocks.length) {
     return blocks.map(function(block) {
-      const value = (block.values || [])[0] || ''
-      return block.name ? (block.name + '：' + value) : value
+      return (block.values || [])[0] || ''
     }).filter(function(line) { return !!line })
   }
   // 没有结构化规格时退回规格展示文本（同样只取属性首值）
   const text = row && (row.specDisplay || row.specSummary || row.spec)
   return parseSpecLinesFromText(text).map(function(line) {
-    return line.label ? (line.label + '：' + line.value) : line.value
-  })
+    return line.value
+  }).filter(function(line) { return !!line })
 }
 
 /** 商品卡片规格结构 [{ name, value }]，用于打印/标签按规格名匹配 */

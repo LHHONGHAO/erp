@@ -545,10 +545,11 @@
                     <a-input v-model="dim.value" size="small" placeholder="请输入规格值"
                              @change="markAggregateSpecCorrected(dim)"
                              @focus="setAggFocus({ type: 'dim', groupIndex: group.index, dimName: dim.name })" />
-                    <div v-if="dim.enableImage" class="agg-spec-img-upload" @click="openAggSpecImage(dim)">
+                    <label v-if="dim.enableImage" class="agg-spec-img-upload">
+                      <input type="file" accept="image/*" class="agg-spec-img-file" @change="onAggSpecImageChange($event, dim)" />
                       <img v-if="dim.image" :src="getSkuImgUrl(dim.image)" />
                       <a-icon v-else type="plus" />
-                    </div>
+                    </label>
                     <a-icon type="close" class="agg-row-close" @click="clearSpecValue(group, dim, null)" />
                   </div>
                   <div v-for="(child, childIndex) in (dim.childNames || [])" :key="child" class="agg-value-row">
@@ -556,10 +557,11 @@
                     <a-input v-model="dim.subValues[child]" size="small" :placeholder="child"
                              @change="markAggregateChildCorrected(dim, child)"
                              @focus="setAggFocus({ type: 'child', groupIndex: group.index, dimName: dim.name, child: child })" />
-                    <div v-if="childIndex === 0 && dim.enableImage" class="agg-spec-img-upload" @click="openAggSpecImage(dim)">
+                    <label v-if="childIndex === 0 && dim.enableImage" class="agg-spec-img-upload">
+                      <input type="file" accept="image/*" class="agg-spec-img-file" @change="onAggSpecImageChange($event, dim)" />
                       <img v-if="dim.image" :src="getSkuImgUrl(dim.image)" />
                       <a-icon v-else type="plus" />
-                    </div>
+                    </label>
                     <a-icon type="close" class="agg-row-close" @click="clearSpecValue(group, dim, child)" />
                   </div>
                   <div v-for="child in (dim.childNames || [])" :key="'cv-' + child" class="agg-candidate-list"
@@ -788,15 +790,14 @@
       :entry-user="openingStockForm.entryUser"
       :date-text="openingStockForm.dateText"
       @close="closeOpeningStockPreview" />
-    <input ref="aggSpecImageInput" type="file" accept="image/*" class="agg-spec-image-input" @change="onAggSpecImageChange" />
-    <!-- 规格图片上传前裁剪：1:1，拖动/缩放确定区域后压缩上传 -->
+    <!-- 规格图片文件框由 createSpecImageInput() 挂在 body，避免受隐藏宿主/弹层层叠影响 -->
+    <!-- 规格值图片裁剪：选图后先加载到裁剪框，确认裁剪后再上传回填 -->
     <crop-image-modal
       :visible="specCropVisible"
       :file="specCropFile"
       @confirm="onSpecCropConfirm"
       @cancel="onSpecCropCancel"
       @error="onSpecCropError" />
-  </component>
 </template>
 <script>
   import pick from 'lodash.pick'
@@ -805,9 +806,9 @@
   import OpeningStockLabelPreview from './OpeningStockLabelPreview'
   import JEditableTable from '@/components/jeecg/JEditableTable'
   import MobileProductCard from '@/components/mobile/MobileProductCard'
+  import CropImageModal from '@/components/mobile/CropImageModal'
   import { getSkuImgUrl } from '@/views/material/utils/materialDisplay'
   import { buildGoodsCardModel } from '@/views/material/utils/goodsCardModel'
-  import CropImageModal from '@/components/mobile/CropImageModal'
   import { FormTypes, getRefPromise, VALIDATE_NO_PASSED, validateFormAndTables } from '@/utils/JEditableTableUtil'
   import { changeNameToPinYin, checkMaterial, checkMaterialCode, checkSkuBarCodes, getMaterialAttributeNameList, getMaterialCategorySpecValues, deleteMaterialCategorySpecValue, getMaxBarCode, queryMaterialCategoryTreeList, getDepotList, findBySelectSup } from '@/api/api'
   import { autoJumpNextInput, handleIntroJs, removeByVal, addBigNumbers } from '@/utils/util'
@@ -887,11 +888,12 @@
         pendingAggImageDim: null,
         // 价格弹层规格设置中正在添加图片的规格值
         pendingSheetSpecImage: null,
-        // 规格图片裁剪弹层
+        // 规格图片裁剪弹层：选图后先裁剪，确认后上传回填
         specCropVisible: false,
         specCropFile: null,
-        // 裁剪确认后要回填的目标（规格维度或价格弹层规格值）
         specCropTarget: null,
+        // 规格图片回填中：图片变化只刷新行图片，不重建 SKU 组合
+        specImageSyncing: false,
         // 识别结果是否已写入规格，避免价格弹层里的改写被识别原值覆盖
         aggSpecApplied: false,
         specAggregateLoading: false,
@@ -1375,6 +1377,8 @@
         handler: function () {
           // 编辑回显阶段由 restoreSpecModulesFromSkuRows 自行同步列，避免重复重建行
           if (this.suppressSpecSync) return
+          // 图片回填只刷新行图片，不能触发 SKU 组合重建（否则大规格会假死）
+          if (this.specImageSyncing) return
           this.onSpecChange()
         }
       },
@@ -1405,6 +1409,8 @@
       window.addEventListener('beforeunload', this.handleBeforeUnload)
       this.aggLabelAliases = Vue.ls.get('material_ocr_label_alias') || {}
       this.aggChildAliases = Vue.ls.get('material_ocr_child_alias') || {}
+      // 规格图片文件框挂到 body：隐藏宿主内选图在移动端会失效
+      this.createSpecImageInput()
       // iOS 无法拦截系统级刷新，定期自动保存草稿，刷新后可恢复
       this.draftWatchTimer = setInterval(() => {
         if (this.visible && this.hasUnsavedData()) this.saveDraft()
@@ -1420,8 +1426,11 @@
       window.removeEventListener('beforeunload', this.handleBeforeUnload)
       if (this.draftWatchTimer) clearInterval(this.draftWatchTimer)
       if (this.draftTimer) clearTimeout(this.draftTimer)
+      this.destroySpecImageInput()
     },
     methods: {
+      // 模板里直接调用，必须挂到实例上（import 的函数不会自动出现在模板作用域）
+      getSkuImgUrl,
       // 识别结果弹层：按打开瞬间的可视高度固定高度，软键盘弹起时页面不再重排、底栏不被顶起
       freezeSheetHeight() {
         if (!this.isMobileView) return
@@ -1545,8 +1554,11 @@
           let attrObj = JSON.parse(attribute)
           if(attrObj.specModules && Array.isArray(attrObj.specModules)) {
             // 新格式：specModules
-            this.specModules = attrObj.specModules.map(function(m) {
+            this.specModules = attrObj.specModules.map(function(m, index) {
               return {
+                // 规格唯一标识：只认 specKey / 规格名，不再按数组下标生成
+                specKey: m.specKey || m.name || '',
+                name: m.name || m.specKey || '',
                 enableImage: !!m.enableImage,
                 childNames: Array.isArray(m.childNames) ? m.childNames.slice() : [],
                 titleValueMode: !!m.titleValueMode,
@@ -1659,10 +1671,17 @@
         getAction(url, params).then(res => {
           for (let i = 0; i < res.data.rows.length; i++) {
             let row = res.data.rows[i]
-            // 规格列与规格输入框绑定：从 specValues 还原“颜色/规格”组合文本与各规格列
+            // 规格列与规格输入框绑定：按 specKey/specName 映射，不按数组下标
             let specArr = this.parseSpecValuesJson(row.specValues)
             for (let k = 0; k < specArr.length; k++) {
-              row['skuField' + (k + 1)] = specArr[k].valueText || ''
+              let key = specArr[k].specKey || specArr[k].specName || ''
+              let mIndex = -1
+              if (key) {
+                for (let m = 0; m < this.specModules.length; m++) {
+                  if (String(this.specModuleKey(this.specModules[m], m)) === String(key)) { mIndex = m; break }
+                }
+              }
+              if (mIndex >= 0) row['skuField' + (mIndex + 1)] = specArr[k].valueText || ''
             }
             row.sku = specArr.length > 0 ? specArr.map(function(v) { return v.valueText }).join('/') : ''
           }
@@ -1980,7 +1999,12 @@
             this.form.setFieldsValue(draft.fields)
           } catch (e) {}
           if (Array.isArray(draft.specs) && draft.specs.length > 0) {
-            this.specModules = draft.specs
+            // 草稿可能来自旧结构：补上规格唯一标识，避免回填时按位置错配
+            this.specModules = draft.specs.map(function(m, index) {
+              if (m && !m.specKey) m.specKey = m.name || ('spec' + index)
+              if (m && !m.name) m.name = m.specKey
+              return m
+            })
             this.updateSkuColumns()
           }
           // 恢复的数据属于"未保存"，必须置脏
@@ -2043,6 +2067,8 @@
         // 规格结构只提交 specModules，不再写入已废弃的 attribute 字段
         let cleanSpecModules = this.specModules.map(function(m) {
           return {
+            specKey: m.specKey,
+            name: m.name || m.specKey,
             enableImage: m.enableImage,
             childNames: (m.childNames || []).slice(),
             titleValueMode: !!m.titleValueMode,
@@ -2057,6 +2083,14 @@
             })
           }
         })
+        // 规格唯一标识不允许重复，否则回填与读取会互相覆盖
+        let specKeySet = {}
+        for (let k = 0; k < cleanSpecModules.length; k++) {
+          let key = cleanSpecModules[k].specKey
+          if (!key) throw new Error('规格标识缺失，请删除规格后重新添加')
+          if (specKeySet[key]) throw new Error('规格标识重复：' + (cleanSpecModules[k].name || key))
+          specKeySet[key] = true
+        }
         materialMain.specModules = cleanSpecModules
         // 发送 manySku 标志触发 saveDetials 旧条码清理逻辑（仅作为多规格标识，不再携带规格名）
         if (cleanSpecModules.length > 0) {
@@ -2479,19 +2513,32 @@
         }
         this.specModules.forEach((m, index) => {
           const item = specs[index]
+          let key = ''
           if (item && typeof item === 'object') {
             m.enableImage = !!item.enableImage
+            key = item.specKey || item.name || ''
+          } else if (typeof item === 'string') {
+            key = item
           }
+          if (!m.specKey) this.$set(m, 'specKey', key || ('spec' + index))
+          if (!m.name) this.$set(m, 'name', (item && typeof item === 'object' && (item.name || item.specName)) || m.specKey)
         })
       },
       // 按类别规格配置构建规格模块：childNames 是一组规格字段，每条 values 记录代表一个规格值组
       buildSpecModulesFromCategory(categorySpecs) {
-        return categorySpecs.map(function(item) {
+        return categorySpecs.map(function(item, index) {
+          let rawValues = []
+          let specKey = ''
+          let specName = ''
           if (typeof item === 'string') {
-            return { enableImage: false, childNames: [item], values: [{ text: '', image: '', subValues: { [item]: '' } }] }
+            specName = item
+            rawValues = [item]
+          } else if (item && typeof item === 'object') {
+            specKey = item.specKey || ''
+            specName = item.name || item.specName || ''
+            rawValues = Array.isArray(item.childNames) ? item.childNames : []
           }
           // 类别配置的 childNames 组成一个规格值组；每组分别填写被套、床单、枕套等子规格值
-          let rawValues = Array.isArray(item.childNames) ? item.childNames : []
           let childNames = rawValues
             .map(function(v) {
               if (typeof v === 'string') return v
@@ -2500,12 +2547,34 @@
             .filter(function(v) { return !!v })
           let subValues = {}
           childNames.forEach(function(name) { subValues[name] = '' })
+          // 规格唯一标识：类别配置必须带 specKey；旧配置退回规格名，不再按下标生成
+          if (!specKey) specKey = specName || childNames[0] || ''
+          if (!specName) specName = specKey
           return {
-            enableImage: !!item.enableImage,
+            specKey: specKey,
+            name: specName,
+            enableImage: !!(item && item.enableImage),
             childNames: childNames,
             values: [{ text: '', image: '', subValues: subValues }]
           }
         })
+      },
+      /** 手动新增规格的默认结构（带唯一标识） */
+      buildManualSpecModule() {
+        const key = 'manual_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)
+        return { specKey: key, name: '', enableImage: false, childNames: [], values: [{ text: '', image: '', subValues: {} }] }
+      },
+      /** 取规格唯一标识：只认 specKey，不再用数组下标兜底 */
+      specModuleKey(module, index) {
+        return (module && module.specKey) || ''
+      },
+      /** 按唯一标识查找规格模块，不做下标兜底 */
+      findSpecModuleByKey(key) {
+        if (key === null || key === undefined || key === '') return null
+        for (let i = 0; i < this.specModules.length; i++) {
+          if (String(this.specModuleKey(this.specModules[i], i)) === String(key)) return this.specModules[i]
+        }
+        return null
       },
       // 类别变更：自动加载父级类目规格配置
       handleCategoryChange(value) {
@@ -2539,7 +2608,7 @@
           }
         }
         // 类别未配置规格时保留手动添加规格的方式。
-        this.specModules = [{ enableImage: false, childNames: [], values: [{ text: '', image: '', subValues: {} }] }]
+        this.specModules = [this.buildManualSpecModule()]
         this.categorySelected = true
         this.specLocked = false
         this.onSpecChange()
@@ -2649,11 +2718,7 @@
       },
       // ====== 规格模块方法 ======
       addSpecModule() {
-        this.specModules.push({
-          enableImage: false,
-          childNames: [],
-          values: [{ text: '', image: '', subValues: {} }]
-        })
+        this.specModules.push(this.buildManualSpecModule())
       },
       removeSpecModule(index) {
         this.specModules.splice(index, 1)
@@ -2742,7 +2807,10 @@
             pushStandard(s.valueText, subValues)
           })
           return {
-            name: String(mIndex),
+            // 规格唯一标识：识别结果原样带回 specKey/name，回填时严格按标识匹配
+            name: module.name || module.specKey,
+            specKey: module.specKey,
+            specName: module.name || module.specKey,
             attributeId: null,
             childNames: (module.childNames || []).slice(),
             standards: standards
@@ -3088,7 +3156,8 @@
           if (!dim.imagePath) this.$set(dim, 'imagePath', hit.imagePath || result.imagePath || '')
           if (!dim.rawText) this.$set(dim, 'rawText', hit.rawText || result.rawText || '')
           // 类别规格开启了「添加规格图片」时，规格值后展示图片添加框
-          let specModule = (this.specModules || [])[Number(dim.name)]
+          // 严格按唯一标识找规格模块，不做下标兜底
+          let specModule = this.findSpecModuleByKey(dim.specKey)
           this.$set(dim, 'enableImage', !!(specModule && specModule.enableImage))
           if (dim.image === undefined || dim.image === null) this.$set(dim, 'image', '')
         })
@@ -3280,9 +3349,13 @@
           module.values = kept
         })
         ;(result.dimensions || []).forEach(dim => {
-          let mIndex = Number(dim.name)
-          if (!Number.isInteger(mIndex) || mIndex < 0 || mIndex >= this.specModules.length) return
-          let module = this.specModules[mIndex]
+          // 严格按规格唯一标识回填，找不到就明确提示，不按下标猜位置
+          let module = this.findSpecModuleByKey(dim.specKey)
+          if (!module) {
+            this.showAggSaveHint('规格「' + (dim.specName || dim.name || '') + '」已不存在，未回填', true)
+            return
+          }
+          let mIndex = this.specModules.indexOf(module)
           let text = (dim.value || '').trim()
           let subValues = {}
           ;(dim.childNames || []).forEach(name => {
@@ -3762,39 +3835,59 @@
           row.sku = parts.join('/')
         })
       },
+      // 规格图片文件框统一挂在 body：AI 添加页表单在隐藏宿主内，移动端会吞掉文件选择事件
+      createSpecImageInput() {
+        if (this._specImageInput) return this._specImageInput
+        const input = document.createElement('input')
+        input.type = 'file'
+        input.accept = 'image/*'
+        input.style.position = 'fixed'
+        input.style.left = '-9999px'
+        input.style.top = '0'
+        input.style.width = '1px'
+        input.style.height = '1px'
+        input.style.opacity = '0'
+        input.setAttribute('aria-hidden', 'true')
+        input.addEventListener('change', this.onAggSpecImageChange)
+        document.body.appendChild(input)
+        this._specImageInput = input
+        return input
+      },
+      destroySpecImageInput() {
+        const input = this._specImageInput
+        if (!input) return
+        input.removeEventListener('change', this.onAggSpecImageChange)
+        if (input.parentNode) input.parentNode.removeChild(input)
+        this._specImageInput = null
+      },
       /** 价格弹层规格设置：为规格值添加图片 */
       openSheetSpecImage(mIndex, vIndex) {
         this.pendingSheetSpecImage = { mIndex: mIndex, vIndex: vIndex }
         this.pendingAggImageDim = null
-        const input = this.$refs.aggSpecImageInput
-        if (input) input.click()
+        // 必须同步触发 click，iOS 在异步回调里会判定为非用户手势
+        this.createSpecImageInput().click()
       },
       openSpecImageExtract(mIndex, vIndex) {
-        // 规格值添加图片：直接打开相册选择并上传回填，不再打开图片识别页面
+        // 规格值添加图片：打开相册选择，选图后进入裁剪框
         this.pendingSheetSpecImage = { mIndex: mIndex, vIndex: vIndex }
         this.pendingAggImageDim = null
-        const input = this.$refs.aggSpecImageInput
-        if (input) input.click()
+        this.createSpecImageInput().click()
       },
-      /** 识别结果页：为规格值添加/替换图片（直接打开相册） */
-      openAggSpecImage(dim) {
-        if (!dim) return
-        this.pendingAggImageDim = dim
-        this.$nextTick(() => {
-          const input = this.$refs.aggSpecImageInput
-          if (input) input.click()
-        })
-      },
-      /** 相册选择图片后先打开裁剪弹层，确认后再上传回填 */
-      onAggSpecImageChange(e) {
-        const files = (e && e.target && e.target.files) || []
-        const file = files[0]
-        const dim = this.pendingAggImageDim
-        const sheetTarget = this.pendingSheetSpecImage
+      /** 选图后先打开裁剪框，确认裁剪后再上传回填 */
+      onAggSpecImageChange(e, dimArg) {
+        const input = e && e.target
+        const file = (input && input.files && input.files[0]) || null
+        // 允许重复选择同一张图，并让系统文件会话尽快结束
+        if (input) input.value = ''
+        const dim = dimArg || this.pendingAggImageDim
+        const sheetTarget = dimArg ? null : this.pendingSheetSpecImage
         this.pendingAggImageDim = null
         this.pendingSheetSpecImage = null
-        if (e && e.target) e.target.value = ''
-        if (!file || (!dim && !sheetTarget)) return
+        if (!file) {
+          this.$message.warning('未选择到图片，请重试')
+          return
+        }
+        if (!dim && !sheetTarget) return
         this.specCropTarget = sheetTarget ? { sheetTarget: sheetTarget } : { dim: dim }
         this.specCropFile = file
         this.specCropVisible = true
@@ -3818,7 +3911,7 @@
         this.specCropTarget = null
         this.$message.error('图片裁剪失败，请重试')
       },
-      /** 上传裁剪后的规格图片并回填 */
+      /** 上传规格图片并回填 */
       uploadSpecImage(file, target) {
         const dim = target.dim
         const sheetTarget = target.sheetTarget
@@ -3837,11 +3930,16 @@
             const module = this.specModules[sheetTarget.mIndex]
             const value = module && module.values && module.values[sheetTarget.vIndex]
             if (!value) return
+            // 图片回填只刷新行图片，不触发 SKU 组合重建
+            this.specImageSyncing = true
             this.$set(value, 'image', res.data)
             this.updateRowImagesBySpec()
+            this.$nextTick(() => { this.specImageSyncing = false })
+            this.$message.success('图片已添加')
             return
           }
           this.$set(dim, 'image', res.data)
+          this.$message.success('图片已添加')
         }).catch(() => {
           this.$message.error('图片上传失败，请重试')
         })
@@ -4185,7 +4283,11 @@
         let fallbackSpecs = this.parseSpecValuesJson(fallbackRow && fallbackRow.specValues)
         for (let i = 0; i < this.specModules.length; i++) {
           let module = this.specModules[i]
-          let fallback = fallbackSpecs[i] || null
+          let specKey = this.specModuleKey(module, i)
+          // 回退数据按规格标识/名称匹配，不按数组下标
+          let fallback = fallbackSpecs.find(function(s) {
+            return String(s.specKey || s.specName || '') === String(specKey)
+          }) || null
           let text = row['skuField' + (i + 1)]
           if (!text && fallback) {
             text = fallback.valueText || ''
@@ -4196,6 +4298,8 @@
             if (module.values[j].text === text) { matched = module.values[j]; break }
           }
           arr.push({
+            specKey: specKey,
+            specName: module.name || specKey,
             valueText: text,
             valueCode: (matched && matched.valueCode) || (fallback && fallback.valueCode) || '',
             // 同一规格值在本商品内共用一张图：图片随规格值写入，不随 SKU 行变化
@@ -4230,6 +4334,11 @@
           return
         }
         let combinations = this.cartesianProduct(activeModules.map(function(a) { return a.values }))
+        // 规格值过多时组合数会爆炸，直接截断并提示，避免页面假死
+        if (combinations.length > 2000) {
+          combinations = combinations.slice(0, 2000)
+          this.$message.warning('规格组合超过 2000 行，已截断，请减少规格值数量')
+        }
         let meTableData = []
         let that = this
         // 按 SKU 组合缓存当前表格已填写的值，重建表格时保留用户输入（价格、库存、仓库等）
@@ -4252,13 +4361,17 @@
               break
             }
           }
-          // 构建规格值JSON（供后端存储到 spec_values 字段）
+          // 构建规格值JSON（供后端存储到 spec_values 字段）：必须带唯一标识，保存后可按 specKey 还原
           let specValueArr = []
           for (let j = 0; j < activeModules.length; j++) {
+            let module = activeModules[j].module
+            let specKey = this.specModuleKey(module, activeModules[j].index)
             specValueArr.push({
+              specKey: specKey,
+              specName: module.name || specKey,
               valueText: combo[j].text,
               valueCode: combo[j].valueCode || '',
-              childNames: (activeModules[j].module.childNames || []).slice(),
+              childNames: (module.childNames || []).slice(),
               subValues: Object.assign({}, combo[j].subValues || {})
             })
           }
@@ -4384,14 +4497,18 @@
           let specArr = this.parseSpecValuesJson(rows[i].specValues)
           for (let j = 0; j < specArr.length; j++) {
             let text = specArr[j].valueText || ''
-            let module = moduleMap[j]
+            // 规格归组只认唯一标识：specKey（保存时落库到 sku_spec.spec_name）或 specName
+            let specKey = specArr[j].specKey || specArr[j].specName || ''
+            let module = moduleMap[specKey]
             if (!module) {
               module = {
+                specKey: specKey,
+                name: specArr[j].specName || specKey,
                 enableImage: false,
                 childNames: Array.isArray(specArr[j].childNames) ? specArr[j].childNames.slice() : [],
                 values: []
               }
-              moduleMap[j] = module
+              moduleMap[specKey] = module
               modules.push(module)
             }
             if (text && !module.values.some(function(v) { return v.text === text })) {
@@ -4427,7 +4544,10 @@
         let skuValuesArr = [attrObj.skuOne, attrObj.skuTwo, attrObj.skuThree]
         for (let i = 0; i < manySkuIds.length; i++) {
           let values = (skuValuesArr[i] || []).map(function(v) { return { text: v, image: '' } })
+          let specKey = typeof manySkuIds[i] === 'string' ? manySkuIds[i] : ('spec' + i)
           this.specModules.push({
+            specKey: specKey,
+            name: specKey,
             enableImage: false,
             values: values
           })
@@ -6402,6 +6522,7 @@
 }
 /* 识别结果页：规格值图片添加框 */
 .agg-spec-img-upload {
+  position: relative;
   flex: none;
   width: 26px;
   height: 26px;
@@ -6422,6 +6543,18 @@
     height: 100%;
     object-fit: cover;
     display: block;
+  }
+  /* 原生文件框铺满方块：点方块等于点 input，移动端不依赖 JS 触发 */
+  .agg-spec-img-file {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    font-size: 0;
+    cursor: pointer;
+    z-index: 2;
   }
 }
 </style>

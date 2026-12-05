@@ -226,6 +226,8 @@ function specBlocksFromJson(source) {
   const blocks = []
   list.forEach(function(item) {
     if (!item || typeof item !== 'object') return
+    // 规格唯一标识：与保存落库的 sku_spec.spec_name 一致，只认 specKey / specName
+    const specKey = String(item.specKey || item.specName || '').trim()
     const childNames = Array.isArray(item.childNames) ? item.childNames : []
     const subValues = item.subValues || {}
     if (childNames.length) {
@@ -233,16 +235,17 @@ function specBlocksFromJson(source) {
         const name = String(child == null ? '' : child).trim()
         const value = subValues[child]
         const text = firstSpecValue(value)
-        if (name && text) blocks.push({ name: name, values: [text] })
+        if (name && text) blocks.push({ specKey: specKey, name: name, values: [text] })
       })
       return
     }
-    // 规格名已从业务数据移除：普通规格值不再带名称，仅套餐组合串保留「规格N」标记
-    const name = String(item.name || item.attributeName || '').trim()
+    // 普通规格：规格值无名称，仅套餐组合串保留「规格N」标记
+    const name = String(item.specName || '').trim()
     const value = item.value != null ? item.value : item.valueText
     const text = value == null ? '' : String(value).trim()
     if (!text) return
     const block = {
+      specKey: specKey,
       name: name,
       // 套餐组合串（规格N）保留完整内容；普通属性只取第一个值
       values: [(isComboSpecName(name) || item.combo) ? text : firstSpecValue(text)]

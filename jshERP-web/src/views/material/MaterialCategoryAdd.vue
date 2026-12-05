@@ -187,10 +187,11 @@
       handleSave() {
         this.form.validateFields((err, values) => {
           if (err) return
-          const configuredModules = this.specModules.map(item => ({
-            enableImage: !!item.enableImage,
-            childNames: (item.childNames || []).map(value => (value || '').trim()).filter(value => !!value)
-          }))
+          const configuredModules = this.specModules.map(item => {
+            const childNames = (item.childNames || []).map(value => (value || '').trim()).filter(value => !!value)
+            const name = (item.name || item.specKey || childNames.join('/') || '').trim()
+            return { specKey: name, name: name, enableImage: !!item.enableImage, childNames: childNames }
+          })
           const duplicatedValue = configuredModules.some(item => {
             const values = item.childNames.map(value => value.toLowerCase())
             return new Set(values).size !== values.length

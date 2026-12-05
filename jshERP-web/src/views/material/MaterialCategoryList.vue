@@ -588,10 +588,11 @@ export default {
           let formData = Object.assign(this.currSelected, values)
           // 一级类目无规格值：不校验规格，也不覆盖已有规格配置
           if (!this.isTopLevelCategory) {
-            const configuredModules = this.specModules.map(item => ({
-              enableImage: !!item.enableImage,
-              childNames: (item.childNames || []).map(name => (name || '').trim()).filter(Boolean)
-            }))
+            const configuredModules = this.specModules.map(item => {
+              const childNames = (item.childNames || []).map(name => (name || '').trim()).filter(Boolean)
+              const name = (item.name || item.specKey || childNames.join('/') || '').trim()
+              return { specKey: name, name: name, enableImage: !!item.enableImage, childNames: childNames }
+            })
             // 每个规格下至少需要一个子规格
             const emptyChildIndex = configuredModules.findIndex(item => item.childNames.length === 0)
             if (emptyChildIndex !== -1) {
@@ -719,8 +720,12 @@ export default {
         const parsed = JSON.parse(config)
         if (!Array.isArray(parsed)) return []
         return parsed.map(item => typeof item === 'string'
-          ? { enableImage: false, childNames: [item] }
-          : { enableImage: !!item.enableImage, childNames: Array.isArray(item.childNames) ? item.childNames.slice() : [] })
+          ? { specKey: item, name: item, enableImage: false, childNames: [item] }
+          : (() => {
+            const childNames = Array.isArray(item.childNames) ? item.childNames.slice() : []
+            const name = (item.name || item.key || childNames.join('/') || '').trim()
+            return { specKey: name, name: name, enableImage: !!item.enableImage, childNames: childNames }
+          })())
       } catch (e) { return [] }
     },
     addSpecModule() {

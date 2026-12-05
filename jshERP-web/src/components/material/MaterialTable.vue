@@ -57,9 +57,7 @@
     <mobile-product-card
       v-for="(row, rowIndex) in mobileList"
       :key="row.skuRowKey || row.id"
-      :item="row"
-      :items="mobileInfoItems(row)"
-      :price="row.commodityDecimal"
+      :card="row.card"
       :alt="rowIndex % 2 === 1">
       <template #nameExtra>
         <a-tag v-if="row.enableSerialNumber == 1" color="orange">序</a-tag>
@@ -96,7 +94,8 @@
   import DataTable from '@/components/DataTable'
   import MobileProductCard from '@/components/mobile/MobileProductCard'
   import { MATERIAL_COLUMNS, buildTableColumns, defaultColumnKeys, actionColumnWidth, CODE_MODES } from '@/views/material/config/materialColumns'
-  import { getRowImgUrl, getSpecDisplay } from '@/views/material/utils/materialDisplay'
+  import { getGoodsAttributes } from '@/views/material/utils/goodsAttributes'
+  import { buildGoodsCardModel } from '@/views/material/utils/goodsCardModel'
 
   /** 内置插槽名：父组件透传时跳过，避免同名插槽冲突 */
   const BUILTIN_SLOTS = ['mtImage', 'mtName', 'mtSpec', 'mtCode', 'mtStock', 'mtAction']
@@ -265,6 +264,7 @@
       },
       /** 手机端数据同步：普通加载整体替换；触底加载追加到列表尾部 */
       syncMobileList(rows) {
+        const list = (rows || []).map(row => this.withMobileCard(row))
         const keyOf = row => row.skuRowKey || row.id
         const p = this.mobilePagination
         if (p && p.total != null) {
@@ -275,7 +275,7 @@
           const exists = {}
           this.mobileList.forEach(row => { exists[keyOf(row)] = true })
           const appended = this.mobileList.slice()
-          rows.forEach(row => {
+          list.forEach(row => {
             const key = keyOf(row)
             if (!exists[key]) {
               exists[key] = true
@@ -290,13 +290,22 @@
           }
           this.mobileList = appended
         } else {
-          this.mobileList = rows.slice()
+          this.mobileList = list
           this.mobileLoadedPage = 1
           if (p && p.total != null) this.mobileTotal = Number(p.total) || 0
         }
         this.mobileLoadingMore = false
         // 数据不足一屏时继续自动补载
         this.$nextTick(this.checkMobileSentinel)
+      },
+      /** 接口行 → 手机端卡片行（卡片数据由统一装配模块生成） */
+      withMobileCard(row) {
+        return Object.assign({}, row, {
+          card: buildGoodsCardModel(row, {
+            items: this.mobileInfoItems(row),
+            price: row.commodityDecimal
+          })
+        })
       },
       /** 手机端滚动容器：优先取可滚动祖先，取不到则用窗口 */
       resolveMobileScrollEl(el) {
@@ -361,10 +370,10 @@
         }, {}, {})
       },
       resolveImg(record) {
-        return getRowImgUrl(record)
+        return getGoodsAttributes(record).image
       },
       resolveSpec(record) {
-        return getSpecDisplay(record)
+        return getGoodsAttributes(record).specText
       },
       /** 标准卡片信息行：库存（零售价已移到名称行右侧） */
       mobileInfoItems(record) {

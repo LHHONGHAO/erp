@@ -50,7 +50,7 @@
               v-for="(good, index) in bill.goods"
               :key="index"
               class="sr-goods"
-              :item="good"
+              :card="good.card"
               :image-size="48"
               :spec-line-height="16">
               <template #side>
@@ -156,6 +156,7 @@
   import { saveLabelEditSnapshot } from '@/views/material/labelPrint/utils/labelEditSnapshot'
   import { groupBillGoodsRows } from '@/views/material/utils/materialDisplay'
   import { buildPrintGoodsItems } from '@/views/material/utils/goodsCardStandard'
+  import { buildGoodsCardModel } from '@/views/material/utils/goodsCardModel'
 
   export default {
     name: 'SaleReportSheet',
@@ -240,6 +241,16 @@
         // 商品卡片行：套餐子件合并为一张套餐卡片，普通商品一行一张
         bills.forEach(bill => {
           bill.goods = groupBillGoodsRows(bill.items)
+          // 商品卡片数据统一由装配模块生成（套餐组合串走 specJson 保留完整内容）
+          bill.goods.forEach(good => {
+            const cardOptions = {
+              name: good.name,
+              specLines: (good.specJson && good.specJson.length) ? good.specJson : good.specLines,
+              price: ''
+            }
+            if (good.imgUrl) cardOptions.image = good.imgUrl
+            good.card = buildGoodsCardModel(good, cardOptions)
+          })
           bill.qty = bill.goods.reduce((sum, good) => sum + (Number(good.qty) || 0), 0)
         })
         return bills

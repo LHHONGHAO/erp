@@ -506,6 +506,12 @@ public class MaterialController extends BaseController {
                     item.put("unit", material.getCommodityUnit());
                     item.put("sku", material.getSku());
                     item.put("specValues", material.getSpecValues());
+                    // 统一商品属性：SKU 标识、结构化规格、类别、零售价
+                    item.put("skuId", material.getMeId());
+                    item.put("categoryId", material.getCategoryId());
+                    item.put("specJson", material.getSpecJson());
+                    item.put("specSummary", material.getSpecSummary());
+                    item.put("price", material.getCommodityDecimal());
                     item.put("enableSerialNumber", material.getEnableSerialNumber());
                     item.put("enableBatchNumber", material.getEnableBatchNumber());
                     BigDecimal stock;

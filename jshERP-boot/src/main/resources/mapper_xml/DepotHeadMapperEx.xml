@@ -215,6 +215,8 @@
                u.username userName,
                ifnull(nullif(sp.contacts,''), nullif(sp.supplier,'')) customerName,
                m.name mname, di.sku sku,
+               di.sku_id skuId, s.sku_code skuCode, di.sku specJson,
+               m.category_id categoryId, m.unit unit,
                di.combo_name comboName,
                c.name comboTitle,
                di.combo_group comboGroup,

@@ -103,7 +103,7 @@
             @touchcancel="onSwipeEnd">
           <!-- 商品主体统一使用标准商品卡片，业务金额/数量操作放在信息行插槽 -->
           <mobile-product-card
-            :item="item"
+            :card="item.card"
             :image-size="72"
             :spec-line-height="18"
             meta-full-width>
@@ -253,7 +253,8 @@
   import { USER_INFO } from '@/store/mutation-types'
   import { setMobileHeaderActions, clearMobileHeaderActions, setMobileHeaderTitle, clearMobileHeaderTitle } from '@/utils/mobilePageHeader'
   import moment from 'moment'
-  import { getRowImgUrl, getSpecDisplay } from '@/views/material/utils/materialDisplay'
+  import { getGoodsAttributes } from '@/views/material/utils/goodsAttributes'
+  import { buildGoodsCardModel } from '@/views/material/utils/goodsCardModel'
 
   export default {
     name: 'MobileBillAddPage',
@@ -399,8 +400,8 @@
           return {
             key: String(item.mId || item.id) + '_' + (item.meId || 0),
             name: item.name,
-            spec: getSpecDisplay(item),
-            imgUrl: getRowImgUrl(item),
+            spec: getGoodsAttributes(item).specText,
+            imgUrl: getGoodsAttributes(item).image,
             qty: item.operNumber || 1,
             raw: raw
           }
@@ -553,7 +554,7 @@
       // 继续结算：点击挂单卡片回填整单数据（商品、会员、收银方式、金额），并从列表移除
       resumeHold (hold) {
         const d = hold.data || {}
-        this.cartList = Array.isArray(d.cartList) ? JSON.parse(JSON.stringify(d.cartList)) : []
+        this.cartList = Array.isArray(d.cartList) ? JSON.parse(JSON.stringify(d.cartList)).map(item => this.withCartCard(item)) : []
         const form = Object.assign({}, this.billForm, d.billForm || {})
         // 挂单时整单快照经过 JSON 序列化，日期会变成字符串，这里还原为 moment，
         // 否则 billTimeText 渲染时报错会导致整页不刷新（卡片和弹层都停在上一次状态）
@@ -689,9 +690,9 @@
         if (item.purchaseDecimal != null) return item.purchaseDecimal - 0
         return (item.commodityDecimal - 0) || 0
       },
-      // 商品数据 → 购物车项（保留原始 SKU 完整字段，供卡片展示）
+      // 商品数据 → 购物车项（保留原始 SKU 完整字段，卡片数据统一装配）
       buildCartItem (item, qty) {
-        return {
+        const cartItem = {
           id: item.meId || item.id,
           meId: item.meId,
           mId: item.id,
@@ -718,10 +719,20 @@
           specSummary: item.specSummary,
           retailPrice: item.retailPrice
         }
+        return this.withCartCard(cartItem, item)
+      },
+      /** 购物车项 → 附带统一卡片数据（价格由信息行展示，卡片本身不显示零售价） */
+      withCartCard (cartItem, source) {
+        return Object.assign({}, cartItem, {
+          card: buildGoodsCardModel(source || cartItem, {
+            name: cartItem.name,
+            price: ''
+          })
+        })
       },
       // 开单商品卡片：规格 / 零售价，与标准商品卡片保持一致
       cartSpec (item) {
-        const spec = getSpecDisplay(item)
+        const spec = getGoodsAttributes(item).specText
         if (spec) return spec
         const parts = [item.standard, item.model].filter(function (v) { return v })
         return parts.join(' / ')

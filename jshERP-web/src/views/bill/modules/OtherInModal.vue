@@ -84,7 +84,7 @@
             <a-button icon="import" @click="onImport(prefixNo)" style="flex-shrink:0;">导入明细</a-button>
           </template>
           <template slot="imgName" slot-scope="text, record">
-            <img v-if="getRowImgUrl(record)" :src="getRowImgUrl(record)" class="detail-sku-img" />
+            <img v-if="recordImage(record)" :src="recordImage(record)" class="detail-sku-img" />
             <span v-else class="detail-sku-img-empty">无图</span>
           </template>
           <template slot="specDisplay" slot-scope="text, record">
@@ -143,7 +143,7 @@
   import JDate from '@/components/jeecg/JDate'
   import DataTable from '@/components/DataTable'
   import { buildDetailColumns, DETAIL_DEFAULT_COLUMNS } from '../config/detailColumns'
-  import { getRowImgUrl, getSpecDisplay } from '@/views/material/utils/materialDisplay'
+  import { getGoodsAttributes } from '@/views/material/utils/goodsAttributes'
   import JSelectList from '@/components/jeecgbiz/JSelectList'
   import JSelectMaterialModal from '@/components/jeecgbiz/modal/JSelectMaterialModal'
   import Vue from 'vue'
@@ -338,9 +338,13 @@
           if (this.$refs.scanBarCode) this.$refs.scanBarCode.focus()
         })
       },
-      // 图片地址 / 规格显示统一使用 '@/views/material/utils/materialDisplay' 中的实现
-      getRowImgUrl,
-      getSpecDisplay,
+      // 图片地址 / 规格显示统一通过商品属性模块获取
+      recordImage(record) {
+        return getGoodsAttributes(record).image
+      },
+      getSpecDisplay(record) {
+        return getGoodsAttributes(record).specText
+      },
       //调用完edit()方法之后会自动调用此方法
       editAfter() {
         this.billStatus = '0'

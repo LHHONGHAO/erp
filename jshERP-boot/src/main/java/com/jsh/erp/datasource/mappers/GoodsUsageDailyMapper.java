@@ -53,8 +53,14 @@ public interface GoodsUsageDailyMapper {
     @Select({"<script>",
             "SELECT s.id AS skuId, ",
             "COALESCE((SELECT ss.image_url FROM sku_spec ss WHERE ss.sku_id = s.id ",
-            "  AND ss.image_url IS NOT NULL AND ss.image_url != '' LIMIT 1), s.image_url) AS imgName ",
-            "FROM sku s WHERE s.id IN ",
+            "  AND ss.image_url IS NOT NULL AND ss.image_url != '' LIMIT 1), s.image_url) AS imgName, ",
+            "s.spec_json AS specJson, s.spec_summary AS specSummary, s.sku_code AS skuCode, ",
+            "s.spec_json AS specValues, s.commodity_decimal AS price, ",
+            "m.category_id AS categoryId, m.unit AS unit, ",
+            "COALESCE((SELECT SUM(mcs.current_number) FROM jsh_material_current_stock mcs ",
+            "  WHERE mcs.sku_id = s.id AND IFNULL(mcs.delete_flag,'0') != '1'), 0) AS stock ",
+            "FROM sku s LEFT JOIN jsh_material m ON m.id = s.spu_id AND IFNULL(m.delete_flag,'0') != '1' ",
+            "WHERE s.id IN ",
             "<foreach collection='skuIds' item='skuId' open='(' separator=',' close=')'>#{skuId}</foreach>",
             "</script>"})
     List<Map<String, Object>> selectCurrentImages(@Param("skuIds") List<Long> skuIds);

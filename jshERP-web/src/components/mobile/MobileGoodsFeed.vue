@@ -35,10 +35,9 @@
             @touchend="onTouchEnd(item)"
             @touchcancel="onTouchEnd(item)">
             <mobile-product-card
-              :item="item"
+              :card="item.card"
               :hide-image="deferImage"
-              :items="item.items"
-              :price="showPrice ? item.price : ''"
+              :hide-price="!showPrice"
               :highlight-spec="highlightSpec"
               fill
               @click="onCardClick(item)">

@@ -258,7 +258,7 @@
   import { toGoodsFeedItem } from '@/components/mobile/goodsFeedItem'
   import MobileSearchPage from '@/components/mobile/MobileSearchPage'
   import MobileHeaderActions from '@/components/mobile/MobileHeaderActions'
-  import { getSpecValueMerged } from '@/views/material/utils/materialDisplay'
+  import { getGoodsAttributes } from '@/views/material/utils/goodsAttributes'
   import { searchContentByCode } from '@/services/search/contentSearch'
   import { buildSearchCandidates, parseProductText, classifyCode } from '@/views/material/utils/productTextScan'
   import Vue from 'vue'
@@ -481,12 +481,14 @@
       batchSetStatus(status) {
         this.runBatchWithMaterialIds('batchSetStatus', status)
       },
-      // 规格值合并（打印标签用），统一取自公共展示工具
-      getSpecValueMerged,
+      // 规格值合并（打印标签用），统一取自商品属性模块
+      getSpecValuesText(record) {
+        return getGoodsAttributes(record).specValuesText
+      },
       // 打印当前SKU行标签
       handlePrintSkuLabel(record) {
         var sku = {
-          specValuesText: this.getSpecValueMerged(record),
+          specValuesText: this.getSpecValuesText(record),
           skuCode: record.skuCode,
           purchaseDecimal: record.purchaseDecimal,
           commodityDecimal: record.commodityDecimal,
@@ -786,7 +788,7 @@
         var list = (rows || []).map(function(row) {
           return Object.assign({}, row, {
             mBarCode: row.mBarCode || row.barCode || row.mBar_code || '',
-            sku: getSpecValueMerged(row) || row.sku || '',
+            sku: getGoodsAttributes(row).specValuesText || row.sku || '',
             currentStock: row.currentStock != null ? row.currentStock : row.stock
           })
         })

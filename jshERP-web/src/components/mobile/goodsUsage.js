@@ -140,12 +140,30 @@ function mapServerRecent(row) {
   if (row && row.snapshot) {
     try { raw = JSON.parse(row.snapshot) } catch (e) { raw = null }
   }
-  // 快照里的图片是选择当时的旧值，接口返回的 imgName 才是商品当前图片
-  if (raw && row && row.imgName) {
-    raw.imgName = row.imgName
-  }
   var name = (row && row.name) || (raw && raw.name) || ''
   var spec = (row && row.spec) || ''
+  // 快照缺失时用接口返回的当前商品属性重建，保证卡片仍能显示完整规格
+  if (row) {
+    var current = {
+      skuId: row.skuId,
+      imgName: row.imgName,
+      specJson: row.specJson,
+      specValues: row.specValues,
+      specSummary: row.specSummary,
+      skuCode: row.skuCode,
+      categoryId: row.categoryId,
+      unit: row.unit,
+      price: row.price,
+      stock: row.stock
+    }
+    var hasCurrent = Object.keys(current).some(function(field) {
+      return current[field] !== undefined && current[field] !== null && current[field] !== ''
+    })
+    if (hasCurrent) {
+      current.name = name
+      raw = Object.assign({}, raw || {}, current)
+    }
+  }
   var key = raw && raw.id !== undefined && raw.id !== null
     ? String(raw.id) + '_' + (raw.meId || 0)
     : (name + '_' + spec)

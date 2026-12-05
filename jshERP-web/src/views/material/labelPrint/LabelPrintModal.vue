@@ -1106,7 +1106,8 @@
   import { readLabelEditSnapshot, saveLabelEditSnapshot, valuesFromAttrs } from './utils/labelEditSnapshot'
   import { GOODS_TABLE_KEY, GOODS_KEY, GOODS_TABLE_COLUMNS, resolveLabelLayout, paginateGoodsRows, hasGoodsValue, isGoodsTableKey, buildSpecValuesFromRows } from './utils/goodsLabelLayout'
   import { LABEL_CATEGORY_KEY, LABEL_SPEC_KEY, flattenSpecMapping, resolveSpecTextFromDefs, resolvePrimaryCategoryName, resolveRowCategoryId } from './utils/categorySpec'
-  import { parseSpecItemKey, isSpecItemKey, buildSpecBlocksFromCategory, specBlocksFromRow, isComboSpecBlocks, comboSpecTextFromBlocks } from './utils/goodsSpecBlocks'
+  import { parseSpecItemKey, isSpecItemKey, buildSpecBlocksFromCategory, isComboSpecBlocks, comboSpecTextFromBlocks } from './utils/goodsSpecBlocks'
+  import { getGoodsAttributes } from '@/views/material/utils/goodsAttributes'
   import { buildSpecBlockItems, resolveSpecBlockLines, SPEC_BLOCK_PAD_X, SPEC_BLOCK_GAP } from './utils/specBlockLayout'
   import LabelPaper from './LabelPaper'
   import LabelEditModalPage from '@/views/material/modules/LabelEditModalPage'
@@ -3371,8 +3372,8 @@
         var groups = []
         list.forEach(function(row) {
           var name = row && row.name != null ? String(row.name).trim() : ''
-          // 商品行规格以 SKU 的 spec_json 为准（没有时才退回显示文本）
-          var rowBlocks = specBlocksFromRow(row)
+          // 商品行规格统一由商品属性模块提供（底层仍以 SKU 的 spec_json 为准）
+          var rowBlocks = getGoodsAttributes(row).specBlocks
           // 套餐商品：规格按保存的组合串输出，不套用品类映射
           if (isComboSpecBlocks(rowBlocks)) {
             var comboSpec = comboSpecTextFromBlocks(rowBlocks)

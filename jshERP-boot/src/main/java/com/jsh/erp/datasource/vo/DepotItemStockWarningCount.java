@@ -51,6 +51,20 @@ public class DepotItemStockWarningCount {
     /** 商品缩略图 */
     private String imgName;
 
+    /** 统一商品属性：默认 SKU 标识与结构化规格 */
+    private Long skuId;
+
+    private String skuCode;
+
+    private String specJson;
+
+    private String specSummary;
+
+    private Long categoryId;
+
+    /** 统一商品属性：零售价 */
+    private BigDecimal price;
+
     public Long getMId() {
         return MId;
     }
@@ -225,5 +239,53 @@ public class DepotItemStockWarningCount {
 
     public void setImgName(String imgName) {
         this.imgName = imgName;
+    }
+
+    public Long getSkuId() {
+        return skuId;
+    }
+
+    public void setSkuId(Long skuId) {
+        this.skuId = skuId;
+    }
+
+    public String getSkuCode() {
+        return skuCode;
+    }
+
+    public void setSkuCode(String skuCode) {
+        this.skuCode = skuCode;
+    }
+
+    public String getSpecJson() {
+        return specJson;
+    }
+
+    public void setSpecJson(String specJson) {
+        this.specJson = specJson;
+    }
+
+    public String getSpecSummary() {
+        return specSummary;
+    }
+
+    public void setSpecSummary(String specSummary) {
+        this.specSummary = specSummary;
+    }
+
+    public Long getCategoryId() {
+        return categoryId;
+    }
+
+    public void setCategoryId(Long categoryId) {
+        this.categoryId = categoryId;
+    }
+
+    public BigDecimal getPrice() {
+        return price;
+    }
+
+    public void setPrice(BigDecimal price) {
+        this.price = price;
     }
 }

@@ -195,6 +195,7 @@
         <result column="spec_json" jdbcType="VARCHAR" property="specJson" />
         <result column="sku_create_time" jdbcType="VARCHAR" property="skuCreateTime" />
         <result column="sku_update_time" jdbcType="VARCHAR" property="skuUpdateTime" />
+        <result column="categoryId" jdbcType="BIGINT" property="categoryId" />
     </resultMap>
 
     <resultMap id="InitialStockWithMaterialMap" type="com.jsh.erp.datasource.entities.MaterialInitialStockWithMaterial">
@@ -301,6 +302,7 @@
         select jm.*, jm.unit unit_name, mc.name categoryName, jme.id meId, jm.bar_code m_bar_code,
         jme.purchase_decimal, jme.commodity_decimal, jme.wholesale_decimal, jme.low_decimal,
         jme.spec_json sku, jme.sku_code, jme.spec_json specValues, jm.unit,
+        jm.category_id categoryId,
         jme.default_flag,
         s.sku_name, s.spec_json, s.spec_summary, s.market_price,
         date_format(s.create_time,'%Y-%m-%d %H:%i:%s') sku_create_time,
@@ -655,7 +657,8 @@
     <select id="findBySelectWithBarCode" parameterType="com.jsh.erp.datasource.entities.MaterialExample" resultMap="ResultAndUnitMap">
         select m.*,m.unit unit_name,mc.name categoryName,me.id meId,m.bar_code m_bar_code,m.unit,me.spec_json sku,
         me.sku_code,me.purchase_decimal,me.commodity_decimal,me.wholesale_decimal,me.low_decimal,
-        me.spec_json as specValues, me.image_url as imgName,
+        me.spec_json as specValues, me.spec_json spec_json, me.spec_summary spec_summary,
+        m.category_id categoryId, me.image_url as imgName,
         IFNULL(s.current_stock,0) as stock from jsh_material m
         left join sku me on m.id=me.spu_id and me.deleted_at is null
         left join (select sku_id, sum(current_number) as current_stock

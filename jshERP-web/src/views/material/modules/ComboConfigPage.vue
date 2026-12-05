@@ -49,7 +49,7 @@
               v-for="(item, idx) in group.items"
               :key="item.key"
               class="cc-product"
-              :item="item"
+              :card="item.card"
               :hide-image="!group.showImage"
               :image-size="64"
               :spec-line-height="18"
@@ -159,8 +159,9 @@
 import MobileModalPage from '@/components/mobile/MobileModalPage'
 import MobileProductPickerV2 from '@/components/mobile/MobileProductPickerV2'
 import MobileProductCard from '@/components/mobile/MobileProductCard'
-import { getRowImgUrl, getSpecValueMerged } from '@/views/material/utils/materialDisplay'
+import { getGoodsAttributes } from '@/views/material/utils/goodsAttributes'
 import { buildComboSpecLine } from '@/views/material/utils/goodsCardStandard'
+import { buildGoodsCardModel } from '@/views/material/utils/goodsCardModel'
 
 /**
  * 手机端套餐配置页
@@ -318,7 +319,7 @@ export default {
       }
     },
     normalizeItem(item) {
-      return {
+      const normalized = {
         key: String(item.key || this.goodsKey(item.materialId, item.skuId)),
         skuId: item.skuId,
         materialId: item.materialId,
@@ -346,6 +347,10 @@ export default {
           stock: item.stock
         }
       }
+      const cardOptions = { name: normalized.name, price: '' }
+      if (normalized.imgUrl) cardOptions.image = normalized.imgUrl
+      normalized.card = buildGoodsCardModel(normalized, cardOptions)
+      return normalized
     },
     addGroup() {
       this.groupSeed += 1
@@ -389,7 +394,7 @@ export default {
       const skuId = raw.meId || goods.skuId || (keyParts.length > 1 ? keyParts[1] : '')
       const materialId = raw.id || goods.materialId || (keyParts.length > 1 ? keyParts[0] : '')
       const price = raw.commodityDecimal != null ? Number(raw.commodityDecimal) : Number(goods.price)
-      return {
+      const item = {
         key: this.goodsKey(materialId, skuId),
         skuId,
         materialId,
@@ -401,10 +406,14 @@ export default {
         unit: raw.unit || goods.unit || '',
         price: isNaN(price) ? 0 : price,
         stock: raw.stock != null ? raw.stock : (goods.stock !== '-' ? goods.stock : null),
-        imgUrl: goods.imgUrl || getRowImgUrl(raw),
+        imgUrl: goods.imgUrl || getGoodsAttributes(raw).image,
         qty: Number(goods.qty) || 1,
         raw
       }
+      const cardOptions = { name: item.name, price: '' }
+      if (item.imgUrl) cardOptions.image = item.imgUrl
+      item.card = buildGoodsCardModel(item, cardOptions)
+      return item
     },
     removeProduct(group, item) {
       group.items = group.items.filter(product => product.key !== item.key)
@@ -456,7 +465,7 @@ export default {
     },
     specTextOf(raw) {
       if (!raw) return ''
-      return this.firstSpecValue(getSpecValueMerged(raw) || raw.specSummary || raw.standard || '')
+      return this.firstSpecValue(getGoodsAttributes(raw).specValuesText || raw.specSummary || raw.standard || '')
     },
     headImageOf(items) {
       const groupIndex = this.groups.findIndex(group => group.showImage)

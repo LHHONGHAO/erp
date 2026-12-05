@@ -36,10 +36,9 @@
           class="sw-card"
           :class="{ 'is-disabled': isMobileDisabled(item) }">
           <!-- 上方商品信息：标准商品卡片（图片、名称、规格均由组件统一提取） -->
-          <mobile-product-card :item="item">
+          <mobile-product-card :card="item.card">
             <template #nameExtra>
               <span v-if="isMobileDisabled(item)" class="sw-card__off">已停用</span>
-              <span v-if="item.depotName" class="sw-card__depot">{{ item.depotName }}</span>
             </template>
           </mobile-product-card>
           <div class="sw-card__stock-row">
@@ -192,6 +191,7 @@
   import MobileSearchPage from '@/components/mobile/MobileSearchPage'
   import MobileHeaderActions from '@/components/mobile/MobileHeaderActions'
   import MobileProductCard from '@/components/mobile/MobileProductCard'
+  import { buildGoodsCardModel } from '@/views/material/utils/goodsCardModel'
   import OcrRecognizeModal from '@/views/material/modules/OcrRecognizeModal'
   import Vue from 'vue'
   export default {
@@ -336,7 +336,9 @@
           if (res && res.code === 200) {
             var rows = (res.data && res.data.rows) || []
             that.mobileRows = rows.map(function (item, index) {
-              item._key = (item.mid || '') + '_' + (item.depotName || '') + '_' + index
+              item._key = (item.mid || item.MId || '') + '_' + (item.depotName || '') + '_' + index
+              // 商品卡片数据统一由装配模块生成
+              item.card = buildGoodsCardModel(item, { price: '' })
               return item
             })
           } else {
@@ -597,17 +599,6 @@
     border: 1px solid #ffccc7;
     border-radius: 4px;
     padding: 1px 5px;
-    white-space: nowrap;
-  }
-  .sw-card__depot {
-    flex: none;
-    margin-left: auto;
-    font-size: 10px;
-    color: #1890ff;
-    background: #e8f3ff;
-    border-radius: 4px;
-    padding: 2px 5px;
-    font-weight: 500;
     white-space: nowrap;
   }
   .sw-card__spec {

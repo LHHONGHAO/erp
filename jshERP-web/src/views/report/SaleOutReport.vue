@@ -178,7 +178,7 @@
         <div v-else>
           <div v-for="(row, index) in mobileRowsFiltered" :key="row.number + '-' + index" class="ss-card">
             <mobile-product-card
-              :item="row"
+              :card="row.card"
               :image-size="56"
               :spec-line-height="16"
               meta-full-width>
@@ -221,6 +221,7 @@
   import JEllipsis from '@/components/jeecg/JEllipsis'
   import MobileSearchPage from '@/components/mobile/MobileSearchPage'
   import MobileProductCard from '@/components/mobile/MobileProductCard'
+  import { buildGoodsCardModel } from '@/views/material/utils/goodsCardModel'
   import moment from 'moment'
   import Vue from 'vue'
   export default {
@@ -341,7 +342,10 @@
           endTime: moment(range[1]).format('YYYY-MM-DD')
         }).then(res => {
           const list = (res && res.code === 200 && res.data && res.data.rows) ? res.data.rows : []
-          this.mobileRows = list
+          // 商品卡片数据统一由装配模块生成
+          this.mobileRows = list.map(row => Object.assign({}, row, {
+            card: buildGoodsCardModel(row, { price: '' })
+          }))
           this.mobileLoading = false
         }).catch(() => {
           this.mobileRows = []

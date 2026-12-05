@@ -95,6 +95,12 @@
         <result column="high_safe_stock" jdbcType="DECIMAL" property="highSafeStock" />
         <result column="enabled" jdbcType="BIT" property="enabled" />
         <result column="imgName" jdbcType="VARCHAR" property="imgName" />
+        <result column="skuId" jdbcType="BIGINT" property="skuId" />
+        <result column="skuCode" jdbcType="VARCHAR" property="skuCode" />
+        <result column="specJson" jdbcType="VARCHAR" property="specJson" />
+        <result column="specSummary" jdbcType="VARCHAR" property="specSummary" />
+        <result column="categoryId" jdbcType="BIGINT" property="categoryId" />
+        <result column="price" jdbcType="DECIMAL" property="price" />
     </resultMap>
 
     <resultMap id="stockMap" type="com.jsh.erp.datasource.vo.DepotItemVo4Stock">
@@ -934,8 +940,8 @@
 
     <select id="findStockWarningCount" parameterType="com.jsh.erp.datasource.entities.DepotItemExample" resultMap="ResultStockWarningCount">
         select m.id MId, m.name MName, m.bar_code, m.mfrs MMfrs, m.brand,
-        (select s.spec_summary from sku s where s.spu_id=m.id and s.deleted_at is null
-                order by s.default_flag desc, s.id limit 1) MStandard,
+        sw.id skuId, sw.sku_code skuCode, sw.spec_json specJson, sw.spec_summary specSummary,
+        sw.spec_summary MStandard, sw.commodity_decimal price, m.category_id categoryId,
         m.enabled,
         m.other_field1 MOtherField1,m.other_field2 MOtherField2,m.other_field3 MOtherField3,d.name depotName,
         m.unit MaterialUnit, m.unit unit_name,mcs.current_number,
@@ -950,6 +956,8 @@
                 order by me2.default_flag desc, me2.id limit 1)) as imgName
         from jsh_material_current_stock mcs
         join jsh_material m on m.id=mcs.material_id
+        left join sku sw on sw.id = (select s2.id from sku s2 where s2.spu_id=m.id and s2.deleted_at is null
+                order by s2.default_flag desc, s2.id limit 1)
         left join jsh_material_initial_stock mis on mis.material_id=m.id and mis.depot_id=mcs.depot_id and ifnull(mis.delete_Flag,'0') !='1'
         left join jsh_depot d on d.id=mcs.depot_id and ifnull(d.delete_flag,'0') !='1'
         where 1=1

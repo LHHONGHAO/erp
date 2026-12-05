@@ -166,16 +166,13 @@ public class GoodsUsageService {
         }
         // 快照保存的是选择商品时的字段，之后补充的图片不会出现在快照里；
         // 这里补一次当前 SKU 图片，保证最近常选的卡片能显示后来上传的图片
-        Map<Long, String> currentImages = new HashMap<>();
+        Map<Long, Map<String, Object>> currentAttrs = new HashMap<>();
         List<Map<String, Object>> images = goodsUsageDailyMapper.selectCurrentImages(skuIds);
         if (images != null) {
             for (Map<String, Object> image : images) {
                 Object id = image.get("skuId");
-                Object url = image.get("imgName");
-                if (!(id instanceof Number) || url == null) continue;
-                String imgName = String.valueOf(url).trim();
-                if (imgName.isEmpty()) continue;
-                currentImages.put(((Number) id).longValue(), imgName);
+                if (!(id instanceof Number)) continue;
+                currentAttrs.put(((Number) id).longValue(), image);
             }
         }
         for (Map<String, Object> stat : stats) {
@@ -187,8 +184,21 @@ public class GoodsUsageService {
             Object count = stat.get("pickCount");
             item.put("count", count instanceof Number ? ((Number) count).intValue() : 0);
             item.put("lastPickTime", stat.get("lastPickTime"));
-            if (currentImages.containsKey(skuId)) {
-                item.put("imgName", currentImages.get(skuId));
+            Map<String, Object> attrs = currentAttrs.get(skuId);
+            if (attrs != null) {
+                Object url = attrs.get("imgName");
+                if (url != null && !String.valueOf(url).trim().isEmpty()) {
+                    item.put("imgName", String.valueOf(url).trim());
+                }
+                // 统一商品属性：以 SKU 当前数据为准，避免历史快照缺字段
+                item.put("specJson", attrs.get("specJson"));
+                item.put("specValues", attrs.get("specValues"));
+                item.put("specSummary", attrs.get("specSummary"));
+                item.put("skuCode", attrs.get("skuCode"));
+                item.put("categoryId", attrs.get("categoryId"));
+                item.put("unit", attrs.get("unit"));
+                item.put("price", attrs.get("price"));
+                item.put("stock", attrs.get("stock"));
             }
             Map<String, Object> snapshot = latest.get(skuId);
             if (snapshot != null) {

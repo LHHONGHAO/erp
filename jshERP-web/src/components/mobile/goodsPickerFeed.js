@@ -1,26 +1,35 @@
 import Vue from 'vue'
 import { getAction } from '@/api/manage'
 import { getMpListShort, filterObj } from '@/utils/util'
-import { getRowImgUrl } from '@/views/material/utils/materialDisplay'
-import { toGoodsFeedItem, splitSpecValues, parseSpecLines } from './goodsFeedItem'
+import { getGoodsAttributes } from '@/views/material/utils/goodsAttributes'
+import { toGoodsFeedItem } from './goodsFeedItem'
 import { getRecentGoods, fetchRecentGoods, clearLocalGoodsUsage } from './goodsUsage'
 
 export function normalizePickerGoods(goods) {
+  // 快照商品可能只有规格文本，与原始行合并后再交给统一属性模块
+  const attributes = getGoodsAttributes(Object.assign({}, goods.raw || {}, goods))
+  // 已选商品可能只带规格文本，统一从属性模块还原每个规格的首值
   var values = [goods.spec1, goods.spec2, goods.spec3]
-  if (!values[0] && !values[1] && !values[2] && goods.spec) values = splitSpecValues(goods.spec, 3)
+  if (!values[0] && !values[1] && !values[2]) {
+    values = attributes.attributes.map(function(item) {
+      return (item.values || [])[0] || ''
+    })
+  }
   return Object.assign({}, goods, {
     key: goods.key || (goods.name + '_' + (goods.spec || '')),
-    name: goods.name || '',
-    spec: goods.spec || '',
+    name: goods.name || attributes.name || '',
+    spec: goods.spec || attributes.specText || '',
     spec1: values[0] || '',
     spec2: values[1] || '',
     spec3: values[2] || '',
-    categoryId: goods.categoryId || (goods.raw && goods.raw.categoryId) || '',
-    skuId: goods.skuId || (goods.raw && goods.raw.meId) || '',
-    imgUrl: goods.imgUrl || (goods.raw ? getRowImgUrl(goods.raw) : ''),
-    specLines: parseSpecLines(goods.spec, 2),
-    price: (goods.raw && goods.raw.commodityDecimal != null) ? goods.raw.commodityDecimal : '-',
-    stock: (goods.raw && goods.raw.stock != null) ? goods.raw.stock : '-',
+    categoryId: goods.categoryId || attributes.categoryId || '',
+    skuId: goods.skuId || attributes.skuId || '',
+    imgUrl: goods.imgUrl || attributes.image || '',
+    specLines: attributes.attributes.map(function(item) {
+      return { label: item.name || '', value: (item.values || [])[0] || '' }
+    }).filter(function(line) { return !!line.value }).slice(0, 2),
+    price: attributes.price != null ? attributes.price : '-',
+    stock: attributes.stock != null ? attributes.stock : '-',
     raw: goods.raw || null
   })
 }
@@ -35,7 +44,10 @@ function recentFeedItems(list, compact) {
       spec: goods.spec,
       stock: stock
     }))
-    if (compact !== false) item.items = []
+    if (compact !== false) {
+      item.items = []
+      item.card.items = []
+    }
     item.recentFlag = true
     item.nameKey = item.name + '\u0000' + item.goods.spec
     return item
@@ -129,13 +141,19 @@ export function createGoodsPickerFeed(options) {
         var pinned = current.seen[item.skuRowKey]
         if (pinned) {
           // 已完成去重：若置顶的最近常选用的是历史快照，这里用最新接口行刷新库存
-          if (options.compact === false && typeof pinned === 'object') pinned.items = item.items
+          if (options.compact === false && typeof pinned === 'object') {
+            pinned.items = item.items
+            pinned.card.items = item.card.items
+          }
           return
         }
         if (page === 1 && current.recentNames[nameKey]) return
         current.seen[item.skuRowKey] = item
         // 选择场景卡片只保留名称/图片/规格/价格，信息行由业务页面按需补充
-        if (options.compact !== false) item.items = []
+        if (options.compact !== false) {
+          item.items = []
+          item.card.items = []
+        }
         list.push(item)
       })
       return { list: list, total: data.total + current.headCount, hasMore: data.rows.length > 0 && page * pageSize < data.total }

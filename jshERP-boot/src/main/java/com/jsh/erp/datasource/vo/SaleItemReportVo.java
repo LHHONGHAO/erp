@@ -24,6 +24,17 @@ public class SaleItemReportVo {
 
     private String sku;
 
+    /** 统一商品属性：SKU 标识与结构化规格 */
+    private Long skuId;
+
+    private String skuCode;
+
+    private String specJson;
+
+    private Long categoryId;
+
+    private String unit;
+
     /** 套餐行：套餐名称、分组、套餐数量、组合串（规格1;规格2…） */
     private String comboTitle;
 
@@ -107,6 +118,46 @@ public class SaleItemReportVo {
 
     public void setSku(String sku) {
         this.sku = sku;
+    }
+
+    public Long getSkuId() {
+        return skuId;
+    }
+
+    public void setSkuId(Long skuId) {
+        this.skuId = skuId;
+    }
+
+    public String getSkuCode() {
+        return skuCode;
+    }
+
+    public void setSkuCode(String skuCode) {
+        this.skuCode = skuCode;
+    }
+
+    public String getSpecJson() {
+        return specJson;
+    }
+
+    public void setSpecJson(String specJson) {
+        this.specJson = specJson;
+    }
+
+    public Long getCategoryId() {
+        return categoryId;
+    }
+
+    public void setCategoryId(Long categoryId) {
+        this.categoryId = categoryId;
+    }
+
+    public String getUnit() {
+        return unit;
+    }
+
+    public void setUnit(String unit) {
+        this.unit = unit;
     }
 
     public String getComboTitle() {

@@ -173,20 +173,6 @@ export function groupBillGoodsRows(items) {
 }
 
 /**
- * 规格值合并为一列，用 / 分割，如 "蓝色/200*230/250*230"
- */
-export function getSpecValueMerged(sku) {
-  if (!sku || !sku.specValues) return ''
-  try {
-    const arr = JSON.parse(sku.specValues)
-    if (!Array.isArray(arr)) return sku.specValues || ''
-    return arr.map(function(item) { return item.valueText || item.value || '' }).filter(function(v) { return v !== '' }).join('/')
-  } catch (e) {
-    return sku.specValues || ''
-  }
-}
-
-/**
  * 标签可选属性：商品信息表格的全部列（商品基础信息 + SKU 信息 + 库存）
  * 标签编辑页与打印标签预览页共用，保证两处属性、取值完全一致
  * 取值 SKU 优先、商品行其次；列值为空也保留，避免模板里的属性在打印页丢失

@@ -301,8 +301,7 @@
                 <mobile-product-card
                   v-for="(card, cardIndex) in skuSummaryCards"
                   :key="cardIndex"
-                  :item="card"
-                  :price="card.price" />
+                  :card="card" />
               </div>
             </div>
             <div style="margin-top:8px;" id="materialDetailModal">
@@ -807,6 +806,7 @@
   import JEditableTable from '@/components/jeecg/JEditableTable'
   import MobileProductCard from '@/components/mobile/MobileProductCard'
   import { getSkuImgUrl } from '@/views/material/utils/materialDisplay'
+  import { buildGoodsCardModel } from '@/views/material/utils/goodsCardModel'
   import CropImageModal from '@/components/mobile/CropImageModal'
   import { FormTypes, getRefPromise, VALIDATE_NO_PASSED, validateFormAndTables } from '@/utils/JEditableTableUtil'
   import { changeNameToPinYin, checkMaterial, checkMaterialCode, checkSkuBarCodes, getMaterialAttributeNameList, getMaterialCategorySpecValues, deleteMaterialCategorySpecValue, getMaxBarCode, queryMaterialCategoryTreeList, getDepotList, findBySelectSup } from '@/api/api'
@@ -1356,7 +1356,13 @@
             name: materialName,
             imgUrl: imgUrl || defaultImg,
             specs: specs,
-            price: row.commodityDecimal
+            price: row.commodityDecimal,
+            card: buildGoodsCardModel(row, {
+              name: materialName,
+              image: imgUrl || defaultImg,
+              specLines: specs,
+              price: row.commodityDecimal
+            })
           }
         })
       }

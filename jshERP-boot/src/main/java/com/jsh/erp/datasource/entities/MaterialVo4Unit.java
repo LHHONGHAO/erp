@@ -6,6 +6,9 @@ public class MaterialVo4Unit extends Material{
 
     private String unitName;
 
+    /** 商品类别 ID：统一商品属性输出 */
+    private Long categoryId;
+
     private BigDecimal ratio;
 
     private String categoryName;
@@ -100,6 +103,14 @@ public class MaterialVo4Unit extends Material{
 
     public void setUnitName(String unitName) {
         this.unitName = unitName;
+    }
+
+    public Long getCategoryId() {
+        return categoryId;
+    }
+
+    public void setCategoryId(Long categoryId) {
+        this.categoryId = categoryId;
     }
 
     public BigDecimal getRatio() {

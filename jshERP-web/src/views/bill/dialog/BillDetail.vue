@@ -84,10 +84,10 @@
                   :columns="columns"
                   :dataSource="dataSource">
                   <template slot="customBarCode" slot-scope="text, record">
-                    <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
+                    <div :style="recordImage(record)?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                     <a-popover placement="right" trigger="click">
-                      <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
-                      <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
+                      <template slot="content"><img :src="recordImage(record)" width="500px" /></template>
+                      <div class="item-info" v-if="recordImage(record)"><img v-if="recordImage(record)" :src="recordThumb(record)" class="item-img" title="查看大图" /></div>
                     </a-popover>
                   </template>
                 </a-table>
@@ -173,10 +173,10 @@
                   :columns="columns"
                   :dataSource="dataSource">
                   <template slot="customBarCode" slot-scope="text, record">
-                    <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
+                    <div :style="recordImage(record)?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                     <a-popover placement="right" trigger="click">
-                      <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
-                      <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
+                      <template slot="content"><img :src="recordImage(record)" width="500px" /></template>
+                      <div class="item-info" v-if="recordImage(record)"><img v-if="recordImage(record)" :src="recordThumb(record)" class="item-img" title="查看大图" /></div>
                     </a-popover>
                   </template>
                 </a-table>
@@ -246,10 +246,10 @@
               :columns="columns"
               :dataSource="dataSource">
               <template slot="customBarCode" slot-scope="text, record">
-                <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
+                <div :style="recordImage(record)?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="recordImage(record)" width="500px" /></template>
+                  <div class="item-info" v-if="recordImage(record)"><img v-if="recordImage(record)" :src="recordThumb(record)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -305,10 +305,10 @@
               :columns="columns"
               :dataSource="dataSource">
               <template slot="customBarCode" slot-scope="text, record">
-                <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
+                <div :style="recordImage(record)?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="recordImage(record)" width="500px" /></template>
+                  <div class="item-info" v-if="recordImage(record)"><img v-if="recordImage(record)" :src="recordThumb(record)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -391,10 +391,10 @@
               :columns="columns"
               :dataSource="dataSource">
               <template slot="customBarCode" slot-scope="text, record">
-                <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
+                <div :style="recordImage(record)?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="recordImage(record)" width="500px" /></template>
+                  <div class="item-info" v-if="recordImage(record)"><img v-if="recordImage(record)" :src="recordThumb(record)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -505,10 +505,10 @@
               :columns="columns"
               :dataSource="dataSource">
               <template slot="customBarCode" slot-scope="text, record">
-                <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
+                <div :style="recordImage(record)?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="recordImage(record)" width="500px" /></template>
+                  <div class="item-info" v-if="recordImage(record)"><img v-if="recordImage(record)" :src="recordThumb(record)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -600,10 +600,10 @@
               :columns="columns"
               :dataSource="dataSource">
               <template slot="customBarCode" slot-scope="text, record">
-                <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
+                <div :style="recordImage(record)?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="recordImage(record)" width="500px" /></template>
+                  <div class="item-info" v-if="recordImage(record)"><img v-if="recordImage(record)" :src="recordThumb(record)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -686,10 +686,10 @@
               :columns="columns"
               :dataSource="dataSource">
               <template slot="customBarCode" slot-scope="text, record">
-                <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
+                <div :style="recordImage(record)?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="recordImage(record)" width="500px" /></template>
+                  <div class="item-info" v-if="recordImage(record)"><img v-if="recordImage(record)" :src="recordThumb(record)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -805,10 +805,10 @@
               :columns="columns"
               :dataSource="dataSource">
               <template slot="customBarCode" slot-scope="text, record">
-                <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
+                <div :style="recordImage(record)?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="recordImage(record)" width="500px" /></template>
+                  <div class="item-info" v-if="recordImage(record)"><img v-if="recordImage(record)" :src="recordThumb(record)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -906,10 +906,10 @@
               :columns="columns"
               :dataSource="dataSource">
               <template slot="customBarCode" slot-scope="text, record">
-                <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
+                <div :style="recordImage(record)?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="recordImage(record)" width="500px" /></template>
+                  <div class="item-info" v-if="recordImage(record)"><img v-if="recordImage(record)" :src="recordThumb(record)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -963,10 +963,10 @@
               :columns="columns"
               :dataSource="dataSource">
               <template slot="customBarCode" slot-scope="text, record">
-                <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
+                <div :style="recordImage(record)?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="recordImage(record)" width="500px" /></template>
+                  <div class="item-info" v-if="recordImage(record)"><img v-if="recordImage(record)" :src="recordThumb(record)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -1008,10 +1008,10 @@
               :columns="columns"
               :dataSource="dataSource">
               <template slot="customBarCode" slot-scope="text, record">
-                <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
+                <div :style="recordImage(record)?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="recordImage(record)" width="500px" /></template>
+                  <div class="item-info" v-if="recordImage(record)"><img v-if="recordImage(record)" :src="recordThumb(record)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -1053,10 +1053,10 @@
               :columns="columns"
               :dataSource="dataSource">
               <template slot="customBarCode" slot-scope="text, record">
-                <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
+                <div :style="recordImage(record)?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="recordImage(record)" width="500px" /></template>
+                  <div class="item-info" v-if="recordImage(record)"><img v-if="recordImage(record)" :src="recordThumb(record)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -1098,10 +1098,10 @@
               :columns="columns"
               :dataSource="dataSource">
               <template slot="customBarCode" slot-scope="text, record">
-                <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
+                <div :style="recordImage(record)?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="recordImage(record)" width="500px" /></template>
+                  <div class="item-info" v-if="recordImage(record)"><img v-if="recordImage(record)" :src="recordThumb(record)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -1147,10 +1147,10 @@
               :columns="columns"
               :dataSource="dataSource">
               <template slot="customBarCode" slot-scope="text, record">
-                <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
+                <div :style="recordImage(record)?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="recordImage(record)" width="500px" /></template>
+                  <div class="item-info" v-if="recordImage(record)"><img v-if="recordImage(record)" :src="recordThumb(record)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -1184,7 +1184,7 @@
 <script>
   import pick from 'lodash.pick'
   import { getAction, postAction } from '@/api/manage'
-  import { getSkuImgUrl, getSkuThumbUrl } from '@/views/material/utils/materialDisplay'
+  import { getGoodsAttributes } from '@/views/material/utils/goodsAttributes'
   import { findBillDetailByNumber, findFinancialDetailByNumber, getPlatformConfigByKey, getCurrentSystemConfig} from '@/api/api'
   import { getMpListShort, getCheckFlag, exportXlsPost } from "@/utils/util"
   import BillPrintIframe from './BillPrintIframe'
@@ -1622,6 +1622,13 @@
       }
     },
     methods: {
+      // 图片地址 / 缩略图统一通过商品属性模块获取
+      recordImage(record) {
+        return getGoodsAttributes(record).image
+      },
+      recordThumb(record) {
+        return getGoodsAttributes(record).thumb
+      },
       initSetting(record, type, ds) {
         if (type === '销售出库') {
           this.defColumns = this.retailOutColumns

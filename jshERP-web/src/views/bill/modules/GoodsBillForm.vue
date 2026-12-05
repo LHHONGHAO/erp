@@ -102,7 +102,7 @@
                 <j-select-list kind="material" :value="record.barCode" :rows="getPopupRows(record)" :multi="true" @change="v => onDetailPopupChange('barCode', v, record)" />
               </template>
               <template slot="imgName" slot-scope="text, record">
-                <img v-if="getRowImgUrl(record)" :src="getRowImgUrl(record)" class="detail-sku-img" />
+                <img v-if="recordImage(record)" :src="recordImage(record)" class="detail-sku-img" />
                 <span v-else class="detail-sku-img-empty">无图</span>
               </template>
               <template slot="specDisplay" slot-scope="text, record">
@@ -208,7 +208,7 @@
   import DataTable from '@/components/DataTable'
   import JSelectList from '@/components/jeecgbiz/JSelectList'
   import JSelectMaterialModal from '@/components/jeecgbiz/modal/JSelectMaterialModal'
-  import { getRowImgUrl, getSpecDisplay } from '@/views/material/utils/materialDisplay'
+  import { getGoodsAttributes } from '@/views/material/utils/goodsAttributes'
   import { getMaterialByBarCode } from '@/api/api'
   import Vue from 'vue'
   export default {
@@ -469,9 +469,13 @@
           if (this.$refs.scanBarCode) this.$refs.scanBarCode.focus()
         })
       },
-      // 图片地址 / 规格显示统一使用 '@/views/material/utils/materialDisplay' 中的实现
-      getRowImgUrl,
-      getSpecDisplay,
+      // 图片地址 / 规格显示统一通过商品属性模块获取
+      recordImage(record) {
+        return getGoodsAttributes(record).image
+      },
+      getSpecDisplay(record) {
+        return getGoodsAttributes(record).specText
+      },
       //调用完edit()方法之后会自动调用此方法
       editAfter() {
         this.billStatus = '0'

@@ -62,7 +62,7 @@
   import { getAction } from '@/api/manage'
   import { queryMaterialCategoryTreeList } from '@/api/api'
   import { getMpListShort } from '@/utils/util'
-  import { getSpecValueMerged } from '@/views/material/utils/materialDisplay'
+  import { getGoodsAttributes } from '@/views/material/utils/goodsAttributes'
   import { toGoodsFeedItem } from '@/components/mobile/goodsFeedItem'
   import Vue from 'vue'
   import MobileSearchPage from '@/components/mobile/MobileSearchPage'
@@ -175,7 +175,7 @@
         const record = item && item.raw
         if (!record) return
         const sku = {
-          specValuesText: getSpecValueMerged(record),
+          specValuesText: getGoodsAttributes(record).specValuesText,
           skuCode: record.skuCode,
           purchaseDecimal: record.purchaseDecimal,
           commodityDecimal: record.commodityDecimal,

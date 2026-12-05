@@ -9,10 +9,9 @@ import com.jsh.erp.datasource.entities.ComboGroupItem;
 import com.jsh.erp.datasource.entities.ComboSku;
 import com.jsh.erp.datasource.entities.ComboSkuItem;
 import com.jsh.erp.datasource.entities.Material;
-import com.jsh.erp.datasource.entities.Sku;
+import com.jsh.erp.datasource.entities.SkuSpec;
 import com.jsh.erp.datasource.entities.User;
 import com.jsh.erp.datasource.mappers.ComboMapper;
-import com.jsh.erp.datasource.mappers.SkuMapper;
 import com.jsh.erp.exception.BusinessRunTimeException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,7 +48,7 @@ public class ComboService {
     private ComboMapper comboMapper;
 
     @Resource
-    private SkuMapper skuMapper;
+    private SkuService skuService;
 
     @Resource
     private UserService userService;
@@ -217,7 +216,7 @@ public class ComboService {
         return user.getTenantId();
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int saveCombo(JSONObject obj, HttpServletRequest request) throws Exception {
         Long tenantId = getCurrentTenantId();
         String name = obj.getString("name");
@@ -320,17 +319,7 @@ public class ComboService {
             String skuName = truncate(skuJson.getString("name"), 255);
             String headImage = truncate(skuJson.getString("headImage"), 1000);
             // 套餐规格约定：按组合顺序，第 N 个组合商品的规格串 → 规格N
-            JSONArray specValues = skuJson.getJSONArray("specs");
-            String specSummary;
-            String specJsonStr;
-            if (specValues != null && !specValues.isEmpty()) {
-                specSummary = truncate(joinSpecSummary(specValues), 500);
-                specJsonStr = buildSpecJson(specValues);
-            } else {
-                // 兼容旧客户端：仅传单个 spec 时按一条「规格」保存
-                specSummary = truncate(skuJson.getString("spec"), 500);
-                specJsonStr = buildSpecJson(specSummary);
-            }
+            List<SkuSpec> comboSpecs = buildComboSpecs(skuJson);
             String skuCode = truncate(skuJson.getString("code"), 50);
             if (skuCode == null || skuCode.trim().isEmpty()) {
                 skuCode = "TC" + id + "-" + (i + 1);
@@ -339,32 +328,31 @@ public class ComboService {
             Long skuRowId = oldSku == null ? null : oldSku.getSkuId();
             skuCode = ensureUniqueSkuCode(skuCode, id, tenantId, skuRowId);
 
-            Sku skuRow = new Sku();
-            skuRow.setId(skuRowId);
-            skuRow.setSpuId(materialId);
-            skuRow.setSkuCode(skuCode);
-            skuRow.setSkuName(skuName == null ? name : skuName);
-            skuRow.setSpecJson(specJsonStr);
-            skuRow.setSpecSummary(specSummary == null ? "" : specSummary);
-            skuRow.setCommodityDecimal(price);
-            skuRow.setImageUrl(truncate(headImage, 500));
-            skuRow.setDefaultFlag(i == 0 ? "1" : "0");
-            skuRow.setTenantId(tenantId);
-            if (skuRowId == null) {
-                skuMapper.insert(skuRow);
-                skuRowId = skuRow.getId();
-            } else {
-                comboMapper.reviveSku(skuRow);
-            }
+            // 套餐 SKU 也走统一保存入口：写 sku_spec，spec_json 保留 combo 标记
+            SkuSaveCommand command = new SkuSaveCommand();
+            command.setKind(SkuSaveCommand.Kind.COMBO);
+            command.setSkuId(skuRowId);
+            command.setSpuId(materialId);
+            command.setSkuCode(skuCode);
+            command.setTenantId(tenantId);
+            command.setSpecs(comboSpecs);
+            command.setCombo(true);
+            command.setRevive(skuRowId != null);
+            command.setSkuNameOverride(skuName == null ? name : skuName);
+            command.setCommodityDecimal(price);
+            command.setImageUrl(truncate(headImage, 500));
+            command.setDefaultFlag(i == 0 ? "1" : "0");
+            SkuSaveResult saved = skuService.save(command);
+            skuRowId = saved.getId();
             reusedSkuIds.add(skuRowId);
 
             ComboSku sku = new ComboSku();
             sku.setComboId(id);
             sku.setSkuId(skuRowId);
             sku.setComboKey(comboKey);
-            sku.setSkuCode(skuCode);
-            sku.setSkuName(skuName);
-            sku.setSpecSummary(specSummary);
+            sku.setSkuCode(saved.getSkuCode());
+            sku.setSkuName(saved.getSkuName());
+            sku.setSpecSummary(saved.getSpecSummary());
             sku.setPrice(price);
             sku.setHeadImage(headImage);
             sku.setSortNo(i);
@@ -453,53 +441,32 @@ public class ComboService {
         }
     }
 
-    private String buildSpecJson(String specSummary) {
-        JSONArray arr = new JSONArray();
-        if (specSummary != null && !specSummary.trim().isEmpty()) {
-            JSONObject spec = new JSONObject();
-            spec.put("combo", true);
-            spec.put("value", specSummary);
-            arr.add(spec);
-        }
-        return arr.toJSONString();
-    }
-
     /**
-     * 套餐规格：按组合顺序生成带 combo 标记的规格值（不再写规格名）
+     * 套餐规格：按组合顺序把 specs 数组转成规格明细（第 N 个组合商品的规格串 → 规格N）
+     * 兼容旧客户端：仅传单个 spec 时按一条规格保存
      */
-    private String buildSpecJson(JSONArray specValues) {
-        JSONArray arr = new JSONArray();
-        if (specValues != null) {
+    private List<SkuSpec> buildComboSpecs(JSONObject skuJson) {
+        List<SkuSpec> specs = new ArrayList<>();
+        JSONArray specValues = skuJson.getJSONArray("specs");
+        if (specValues != null && !specValues.isEmpty()) {
             for (int i = 0; i < specValues.size(); i++) {
                 String value = specValues.getString(i);
                 if (value == null || value.trim().isEmpty()) {
                     value = "默认规格";
                 }
-                JSONObject spec = new JSONObject();
-                spec.put("combo", true);
-                spec.put("value", value.trim());
-                arr.add(spec);
+                SkuSpec spec = new SkuSpec();
+                spec.setSpecValue(truncate(value.trim(), 200));
+                specs.add(spec);
             }
+            return specs;
         }
-        return arr.toJSONString();
-    }
-
-    /** 规格摘要：各组合商品规格串用分号拼接，便于按规格搜索 */
-    private String joinSpecSummary(JSONArray specValues) {
-        StringBuilder sb = new StringBuilder();
-        if (specValues != null) {
-            for (int i = 0; i < specValues.size(); i++) {
-                String value = specValues.getString(i);
-                if (value == null || value.trim().isEmpty()) {
-                    continue;
-                }
-                if (sb.length() > 0) {
-                    sb.append(";");
-                }
-                sb.append(value.trim());
-            }
+        String singleSpec = skuJson.getString("spec");
+        if (singleSpec != null && !singleSpec.trim().isEmpty()) {
+            SkuSpec spec = new SkuSpec();
+            spec.setSpecValue(truncate(singleSpec.trim(), 200));
+            specs.add(spec);
         }
-        return sb.toString();
+        return specs;
     }
 
     private BigDecimal toBigDecimal(Object value) {

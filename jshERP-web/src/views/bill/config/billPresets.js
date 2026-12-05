@@ -134,7 +134,27 @@ export const SALE_ORDER_MOBILE_BILL = Object.assign({}, SALE_ORDER_BILL, {
   showHold: true,
   printReceipt: true,
   saveSuccessText: '销售单保存成功：',
-  afterSave: 'reset'
+  afterSave: 'reset',
+  i18n: {
+    'en-US': {
+      title: 'Sales Order',
+      partnerLabel: 'Member',
+      partnerPlaceholder: 'Select member',
+      partnerSearchPlaceholder: 'Search by phone',
+      partnerEmptyText: 'No members',
+      amountLabel: 'Amount due',
+      primaryText: 'Checkout',
+      saveSuccessText: 'Sales order saved: ',
+      payOptionLabels: {
+        '现金': 'Cash',
+        '微信': 'WeChat',
+        '支付宝': 'Alipay',
+        '银行卡': 'Bank card',
+        '抖音核销': 'Douyin',
+        '预付款': 'Prepaid'
+      }
+    }
+  }
 })
 
 /**
@@ -155,5 +175,17 @@ export const PURCHASE_APPLY_MOBILE_BILL = Object.assign({}, PURCHASE_APPLY_BILL,
   showHold: true,
   printReceipt: false,
   saveSuccessText: '请购单保存成功：',
-  afterSave: 'back'
+  afterSave: 'back',
+  i18n: {
+    'en-US': {
+      title: 'Purchase Request',
+      partnerLabel: 'Supplier',
+      partnerPlaceholder: 'Select supplier',
+      partnerSearchPlaceholder: 'Search by supplier name',
+      partnerEmptyText: 'No suppliers',
+      amountLabel: 'Purchase amount',
+      primaryText: 'Purchase',
+      saveSuccessText: 'Purchase request saved: '
+    }
+  }
 })

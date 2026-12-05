@@ -1,7 +1,7 @@
 <template>
   <div class="retail-sale-order-entry">
     <!-- 手机端：标准手机单据添加页，注入销售开单业务配置 -->
-    <mobile-bill-add-page v-if="isMobile" :bill="mobileBill" />
+    <mobile-bill-order-page v-if="isMobile" :bill="mobileBill" :locale="mobileBill.locale" :theme="mobileBill.theme" />
     <!-- 电脑端：标准商品单据添加页，注入销售开单业务配置 -->
     <goods-bill-add-page v-else :bill="bill" />
   </div>
@@ -9,14 +9,14 @@
 
 <script>
   import GoodsBillAddPage from './GoodsBillAddPage'
-  import MobileBillAddPage from './MobileBillAddPage'
+  import { MobileBillOrderPage } from '@/components/mobile/bill'
   import { SALE_ORDER_BILL, SALE_ORDER_MOBILE_BILL } from './config/billPresets'
 
   export default {
     name: 'RetailSaleOrderEntry',
     components: {
       GoodsBillAddPage,
-      MobileBillAddPage
+      MobileBillOrderPage
     },
     data () {
       return {

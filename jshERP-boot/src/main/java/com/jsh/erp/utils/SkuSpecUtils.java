@@ -52,9 +52,22 @@ public class SkuSpecUtils {
      * 生成前端渲染用 JSON：[{"value":"红"}]
      */
     public static String buildSpecJson(List<SkuSpec> specs) {
+        return buildSpecJson(specs, false);
+    }
+
+    /**
+     * 生成前端渲染用 JSON
+     *
+     * @param combo 套餐 SKU 为 true，输出 {"combo":true,"value":"..."}，
+     *              前端据此不对 "/" 组合规格做首段截断
+     */
+    public static String buildSpecJson(List<SkuSpec> specs, boolean combo) {
         JSONArray array = new JSONArray();
         for (SkuSpec spec : sortBySortNo(specs)) {
             JSONObject item = new JSONObject(true);
+            if (combo) {
+                item.put("combo", true);
+            }
             item.put("value", spec.getSpecValue().trim());
             if (spec.getImageUrl() != null && !spec.getImageUrl().trim().isEmpty()) {
                 item.put("image", spec.getImageUrl().trim());
@@ -90,6 +103,16 @@ public class SkuSpecUtils {
             builder.append(spec.getSpecValue().trim());
         }
         return builder.toString();
+    }
+
+    /**
+     * 生成展示名：优先使用调用方指定名称（套餐 SKU 保持前端长名称），否则按规格值拼接
+     */
+    public static String buildSkuName(List<SkuSpec> specs, String nameOverride) {
+        if (nameOverride != null && !nameOverride.trim().isEmpty()) {
+            return nameOverride.trim();
+        }
+        return buildSkuName(specs);
     }
 
     private static boolean isBlank(String value) {

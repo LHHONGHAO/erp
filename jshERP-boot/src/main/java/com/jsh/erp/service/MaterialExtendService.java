@@ -163,19 +163,20 @@ public class MaterialExtendService {
                     throw new BusinessRunTimeException(400,
                             "商品存在重复规格组合，SKU编码重复：" + tempJson.getString("sku"));
                 }
-                Sku sku = new Sku();
-                sku.setSpuId(materialId);
-                sku.setSkuCode(skuCode);
-                sku.setPurchaseDecimal(tempJson.getBigDecimal("purchaseDecimal"));
-                sku.setCommodityDecimal(tempJson.getBigDecimal("commodityDecimal"));
-                sku.setMarketPrice(tempJson.getBigDecimal("marketPrice"));
-                sku.setLowDecimal(tempJson.getBigDecimal("lowDecimal"));
-                sku.setImageUrl(tempJson.getString("image"));
-                sku.setDefaultFlag("0");
-                sku.setTenantId(tenantId);
-                sku.setCreateSerial(serial);
-                sku.setUpdateSerial(serial);
-                skuService.saveSku(sku, buildSpecs(specValues));
+                SkuSaveCommand command = new SkuSaveCommand();
+                command.setKind(SkuSaveCommand.Kind.NORMAL);
+                command.setSpuId(materialId);
+                command.setSkuCode(skuCode);
+                command.setTenantId(tenantId);
+                command.setOperator(serial);
+                command.setPurchaseDecimal(tempJson.getBigDecimal("purchaseDecimal"));
+                command.setCommodityDecimal(tempJson.getBigDecimal("commodityDecimal"));
+                command.setMarketPrice(tempJson.getBigDecimal("marketPrice"));
+                command.setLowDecimal(tempJson.getBigDecimal("lowDecimal"));
+                command.setImageUrl(tempJson.getString("image"));
+                command.setDefaultFlag("0");
+                command.setSpecs(buildSpecs(specValues));
+                skuService.save(command);
             }
         }
         if (null != updatedJson) {
@@ -194,19 +195,22 @@ public class MaterialExtendService {
                     throw new BusinessRunTimeException(400,
                             "商品存在重复规格组合，SKU编码重复：" + tempJson.getString("sku"));
                 }
-                Sku sku = new Sku();
-                sku.setId(id);
-                sku.setSpuId(materialId);
-                sku.setSkuCode(skuCode);
-                sku.setPurchaseDecimal(tempJson.getBigDecimal("purchaseDecimal"));
-                sku.setCommodityDecimal(tempJson.getBigDecimal("commodityDecimal"));
-                sku.setMarketPrice(tempJson.getBigDecimal("marketPrice"));
-                sku.setLowDecimal(tempJson.getBigDecimal("lowDecimal"));
-                sku.setImageUrl(tempJson.getString("image"));
-                sku.setUpdateSerial(serial);
-                skuService.saveSku(sku, buildSpecs(specValues));
-                //金额为空时此处显式置空
-                skuMapper.updatePrices(sku);
+                SkuSaveCommand command = new SkuSaveCommand();
+                command.setKind(SkuSaveCommand.Kind.NORMAL);
+                command.setSkuId(id);
+                command.setSpuId(materialId);
+                command.setSkuCode(skuCode);
+                command.setTenantId(tenantId);
+                command.setOperator(serial);
+                command.setPurchaseDecimal(tempJson.getBigDecimal("purchaseDecimal"));
+                command.setCommodityDecimal(tempJson.getBigDecimal("commodityDecimal"));
+                command.setMarketPrice(tempJson.getBigDecimal("marketPrice"));
+                command.setLowDecimal(tempJson.getBigDecimal("lowDecimal"));
+                command.setImageUrl(tempJson.getString("image"));
+                command.setSpecs(buildSpecs(specValues));
+                // 金额为空时显式置空（复刻旧 updatePrices 语义）
+                command.setClearNullPrices(true);
+                skuService.save(command);
             }
         }
         //处理SKU的排序，基本单位排第一个
@@ -319,21 +323,22 @@ public class MaterialExtendService {
                         materialExtend.getSpecValues());
             }
         }
-        Sku sku = new Sku();
-        sku.setSpuId(materialExtend.getMaterialId());
-        sku.setSkuCode(skuCode);
-        sku.setPurchaseDecimal(materialExtend.getPurchaseDecimal());
-        sku.setCommodityDecimal(materialExtend.getCommodityDecimal());
-        sku.setWholesaleDecimal(materialExtend.getWholesaleDecimal());
-        sku.setMarketPrice(materialExtend.getMarketPrice());
-        sku.setLowDecimal(materialExtend.getLowDecimal());
-        sku.setImageUrl(materialExtend.getImgUrl());
-        sku.setDefaultFlag(StringUtil.isEmpty(materialExtend.getDefaultFlag()) ? "1" : materialExtend.getDefaultFlag());
-        sku.setTenantId(materialExtend.getTenantId() != null ? materialExtend.getTenantId()
+        SkuSaveCommand command = new SkuSaveCommand();
+        command.setKind(SkuSaveCommand.Kind.NORMAL);
+        command.setSpuId(materialExtend.getMaterialId());
+        command.setSkuCode(skuCode);
+        command.setTenantId(materialExtend.getTenantId() != null ? materialExtend.getTenantId()
                 : (user != null ? user.getTenantId() : null));
-        sku.setCreateSerial(user != null ? user.getLoginName() : null);
-        sku.setUpdateSerial(user != null ? user.getLoginName() : null);
-        skuService.saveSku(sku, buildSpecs(materialExtend.getSpecValues()));
+        command.setOperator(user != null ? user.getLoginName() : null);
+        command.setPurchaseDecimal(materialExtend.getPurchaseDecimal());
+        command.setCommodityDecimal(materialExtend.getCommodityDecimal());
+        command.setMarketPrice(materialExtend.getMarketPrice());
+        command.setWholesaleDecimal(materialExtend.getWholesaleDecimal());
+        command.setLowDecimal(materialExtend.getLowDecimal());
+        command.setImageUrl(materialExtend.getImgUrl());
+        command.setDefaultFlag(StringUtil.isEmpty(materialExtend.getDefaultFlag()) ? "1" : materialExtend.getDefaultFlag());
+        command.setSpecs(buildSpecs(materialExtend.getSpecValues()));
+        skuService.save(command);
         return 1;
     }
 
@@ -343,20 +348,23 @@ public class MaterialExtendService {
             return 0;
         }
         User user = userService.getCurrentUser();
-        Sku patch = new Sku();
-        patch.setId(materialExtend.getId());
-        patch.setSkuCode(materialExtend.getSkuCode());
-        patch.setPurchaseDecimal(materialExtend.getPurchaseDecimal());
-        patch.setCommodityDecimal(materialExtend.getCommodityDecimal());
-        patch.setWholesaleDecimal(materialExtend.getWholesaleDecimal());
-        patch.setMarketPrice(materialExtend.getMarketPrice());
-        patch.setLowDecimal(materialExtend.getLowDecimal());
-        patch.setImageUrl(materialExtend.getImgUrl());
-        patch.setDefaultFlag(materialExtend.getDefaultFlag());
-        patch.setUpdateSerial(user != null ? user.getLoginName() : null);
+        SkuSaveCommand command = new SkuSaveCommand();
+        command.setKind(SkuSaveCommand.Kind.PRICE_ONLY);
+        command.setSkuId(materialExtend.getId());
+        command.setSkuCode(materialExtend.getSkuCode());
+        command.setTenantId(user != null ? user.getTenantId() : null);
+        command.setOperator(user != null ? user.getLoginName() : null);
+        command.setPurchaseDecimal(materialExtend.getPurchaseDecimal());
+        command.setCommodityDecimal(materialExtend.getCommodityDecimal());
+        command.setMarketPrice(materialExtend.getMarketPrice());
+        command.setWholesaleDecimal(materialExtend.getWholesaleDecimal());
+        command.setLowDecimal(materialExtend.getLowDecimal());
+        command.setImageUrl(materialExtend.getImgUrl());
+        command.setDefaultFlag(materialExtend.getDefaultFlag());
         int res = 0;
         try{
-            res = skuMapper.updateExtendFields(patch);
+            skuService.save(command);
+            res = 1;
         }catch(Exception e){
             JshException.writeFail(logger, e);
         }

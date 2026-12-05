@@ -1,0 +1,11 @@
+// 手机端通用单据模块统一出口：业务页面从该入口复用
+export { default as MobileBillOrderPage } from './MobileBillOrderPage'
+export { default as MobileBillPage } from './MobileBillPage'
+export { default as MobileBillInfo } from './MobileBillInfo'
+export { default as MobilePartnerPicker } from './MobilePartnerPicker'
+export { default as MobileBillCart } from './MobileBillCart'
+export { default as MobileBillActions } from './MobileBillActions'
+export { default as MobileBillData } from './MobileBillData'
+export { default as MobileHoldModal } from './MobileHoldModal'
+export { createBillText, formatText, MESSAGES } from './locale'
+export { DEFAULT_BILL_THEME, resolveBillTheme, themeToStyle } from './theme/billTheme'

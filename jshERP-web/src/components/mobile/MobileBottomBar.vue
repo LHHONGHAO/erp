@@ -42,11 +42,11 @@ export default {
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  height: calc(58px + env(safe-area-inset-bottom));
+  height: calc(var(--mb-bottom-bar-h, 58px) + env(safe-area-inset-bottom));
   padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
-  background: #fff;
+  background: var(--mb-surface, #fff);
   // 分隔线用内阴影，避免边框占用高度导致中间悬浮按钮无法与底栏等高
-  box-shadow: inset 0 1px 0 #eee, 0 -2px 8px rgba(0, 0, 0, 0.06);
+  box-shadow: inset 0 1px 0 var(--mb-border, #eee), 0 -2px 8px rgba(0, 0, 0, 0.06);
   .mbb-left {
     flex: 1 1 auto;
     display: flex;

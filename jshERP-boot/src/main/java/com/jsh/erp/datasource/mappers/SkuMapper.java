@@ -15,6 +15,21 @@ public interface SkuMapper {
     int updateSpecFields(Sku record);
 
     /**
+     * 更新规格冗余字段，同时把采购/零售/划线价的空值显式写 0（复刻旧 updatePrices 语义）
+     */
+    int updateSpecFieldsResetPrices(Sku record);
+
+    /**
+     * 按主键锁定 SKU 行（包含已软删除行，供套餐复用）
+     */
+    Sku selectAnyByIdForUpdate(Long id);
+
+    /**
+     * 套餐复用：恢复软删除的 SKU 行
+     */
+    int reviveById(Long id);
+
+    /**
      * 单独更新价格（可为空值，用于清空价格场景）
      */
     int updatePrices(Sku record);

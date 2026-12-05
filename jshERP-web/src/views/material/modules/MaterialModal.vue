@@ -2065,7 +2065,7 @@
         let meList = allValues.tablesValue[0].values || []
         // 隐藏列已去掉，按规格列内容重建 specValues 与 sku 组合文本，确保提交的规格数据与表格一致
         for (let i = 0; i < meList.length; i++) {
-          let specArr = this.buildSpecValuesFromRow(meList[i])
+          let specArr = this.buildSpecValuesFromRow(meList[i], this.meTable.dataSource[i])
           if (specArr.length > 0) {
             meList[i].specValues = JSON.stringify(specArr)
             meList[i].sku = specArr.map(function(v) { return v.valueText }).join('/')
@@ -4178,12 +4178,18 @@
         // 规格列在最前，其后为固定列，表头与数据列使用同一份列定义
         this.meTable.columns = newSkuCols.concat(cols)
       },
-      // 按表格中可见的规格列内容重建规格值数组（规格列 key 为 skuField1..N）
-      buildSpecValuesFromRow(row) {
+      // 按表格规格列内容重建规格值数组（规格列 key 为 skuField1..N）
+      // fallbackRow：表格采集值缺失时（列被隐藏/未采集）从 dataSource 的原始 specValues 回退，避免丢属性
+      buildSpecValuesFromRow(row, fallbackRow) {
         let arr = []
+        let fallbackSpecs = this.parseSpecValuesJson(fallbackRow && fallbackRow.specValues)
         for (let i = 0; i < this.specModules.length; i++) {
           let module = this.specModules[i]
+          let fallback = fallbackSpecs[i] || null
           let text = row['skuField' + (i + 1)]
+          if (!text && fallback) {
+            text = fallback.valueText || ''
+          }
           if (!text) continue
           let matched = null
           for (let j = 0; j < (module.values || []).length; j++) {
@@ -4191,11 +4197,15 @@
           }
           arr.push({
             valueText: text,
-            valueCode: (matched && matched.valueCode) || '',
+            valueCode: (matched && matched.valueCode) || (fallback && fallback.valueCode) || '',
             // 同一规格值在本商品内共用一张图：图片随规格值写入，不随 SKU 行变化
-            image: (module.enableImage && matched && matched.image) || '',
-            childNames: (module.childNames || []).slice(),
-            subValues: matched && matched.subValues ? Object.assign({}, matched.subValues) : {}
+            image: (module.enableImage && ((matched && matched.image) || (fallback && fallback.image))) || '',
+            childNames: (module.childNames && module.childNames.length
+              ? module.childNames
+              : ((fallback && fallback.childNames) || [])).slice(),
+            subValues: matched && matched.subValues
+              ? Object.assign({}, matched.subValues)
+              : Object.assign({}, (fallback && fallback.subValues) || {})
           })
         }
         return arr

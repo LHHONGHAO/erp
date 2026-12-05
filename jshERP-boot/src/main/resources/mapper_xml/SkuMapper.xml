@@ -63,6 +63,41 @@
       AND deleted_at IS NULL
   </update>
 
+  <!-- 回填规格冗余字段，同时采购/零售/划线价空值写 0（对应旧 updatePrices 的清除语义） -->
+  <update id="updateSpecFieldsResetPrices" parameterType="com.jsh.erp.datasource.entities.Sku">
+    UPDATE `sku`
+    SET sku_name     = #{skuName},
+        spec_json    = #{specJson},
+        spec_summary = #{specSummary},
+        purchase_decimal  = IFNULL(#{purchaseDecimal}, 0),
+        commodity_decimal = IFNULL(#{commodityDecimal}, 0),
+        market_price      = IFNULL(#{marketPrice}, 0),
+        low_decimal       = IFNULL(#{lowDecimal}, low_decimal),
+        image_url         = IFNULL(#{imageUrl}, image_url),
+        default_flag      = IFNULL(#{defaultFlag}, default_flag),
+        update_serial     = IFNULL(#{updateSerial}, update_serial),
+        version      = version + 1
+    WHERE id = #{id}
+      AND version = #{version}
+      AND deleted_at IS NULL
+  </update>
+
+  <!-- 锁定 SKU 行（包含软删行，套餐复用/并发保存时使用） -->
+  <select id="selectAnyByIdForUpdate" parameterType="java.lang.Long" resultMap="BaseResultMap">
+    SELECT <include refid="Base_Column_List" />
+    FROM `sku`
+    WHERE id = #{id}
+    FOR UPDATE
+  </select>
+
+  <!-- 套餐复用：恢复软删除的 SKU 行 -->
+  <update id="reviveById" parameterType="java.lang.Long">
+    UPDATE `sku`
+    SET deleted_at = NULL,
+        version = version + 1
+    WHERE id = #{id}
+  </update>
+
   <update id="updatePrices" parameterType="com.jsh.erp.datasource.entities.Sku">
     UPDATE `sku`
     SET purchase_decimal  = IFNULL(#{purchaseDecimal}, 0),

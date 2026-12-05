@@ -1,7 +1,7 @@
 <template>
   <div>
     <!-- 手机端：标准手机单据添加页，注入请购单业务配置 -->
-    <mobile-bill-add-page v-if="isMobile" :bill="mobileBill" />
+    <mobile-bill-order-page v-if="isMobile" :bill="mobileBill" :locale="mobileBill.locale" :theme="mobileBill.theme" />
     <!-- 电脑端：保留原请购单列表、审核、转采购订单等能力 -->
     <a-row v-else :gutter="24">
     <a-col :md="24">
@@ -161,7 +161,7 @@
 <script>
   import PurchaseApplyModal from './modules/PurchaseApplyModal'
   import PurchaseOrderModal from './modules/PurchaseOrderModal'
-  import MobileBillAddPage from './MobileBillAddPage'
+  import { MobileBillOrderPage } from '@/components/mobile/bill'
   import { PURCHASE_APPLY_MOBILE_BILL } from './config/billPresets'
   import BillDetail from './dialog/BillDetail'
   import BillExcelIframe from '@/components/tools/BillExcelIframe'
@@ -177,7 +177,7 @@
     components: {
       PurchaseApplyModal,
       PurchaseOrderModal,
-      MobileBillAddPage,
+      MobileBillOrderPage,
       BillDetail,
       BillExcelIframe,
       QuickEditModal,

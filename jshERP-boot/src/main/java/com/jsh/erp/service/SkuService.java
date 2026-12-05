@@ -42,47 +42,114 @@ public class SkuService {
     private UserService userService;
 
     /**
-     * 保存（新增或更新）SKU 及其规格
-     *
-     * @param sku   主表记录：id 为空表示新增；spuId、skuCode 必填
-     * @param specs 规格明细：规格名 + 规格值，顺序即业务录入顺序
-     * @return SKU 主键
+     * 兼容旧调用：普通商品保存（等价于 NORMAL 命令）
      */
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public Long saveSku(Sku sku, List<SkuSpec> specs) throws Exception {
-        if (sku == null || sku.getSpuId() == null || isBlank(sku.getSkuCode())) {
+        if (sku == null) {
+            throw new IllegalArgumentException("保存SKU失败：参数不能为空");
+        }
+        SkuSaveCommand command = new SkuSaveCommand();
+        command.setKind(SkuSaveCommand.Kind.NORMAL);
+        command.setSkuId(sku.getId());
+        command.setSpuId(sku.getSpuId());
+        command.setSkuCode(sku.getSkuCode());
+        command.setTenantId(sku.getTenantId());
+        command.setOperator(sku.getUpdateSerial() != null ? sku.getUpdateSerial() : sku.getCreateSerial());
+        command.setSpecs(specs);
+        command.setPurchaseDecimal(sku.getPurchaseDecimal());
+        command.setCommodityDecimal(sku.getCommodityDecimal());
+        command.setMarketPrice(sku.getMarketPrice());
+        command.setWholesaleDecimal(sku.getWholesaleDecimal());
+        command.setLowDecimal(sku.getLowDecimal());
+        command.setImageUrl(sku.getImageUrl());
+        command.setDefaultFlag(sku.getDefaultFlag());
+        return save(command).getId();
+    }
+
+    /**
+     * 统一保存入口：所有商品属性与 SKU 的保存最终都走这里
+     *
+     * 1. 锁定 SKU 行（含软删行，供套餐复用）
+     * 2. 覆盖写 sku_spec（唯一事实来源）
+     * 3. 查回规格并重建 spec_json / spec_summary / sku_name
+     * 4. 带版本条件更新 sku 主表
+     */
+    @Transactional(value = "transactionManager", rollbackFor = Exception.class)
+    public SkuSaveResult save(SkuSaveCommand command) throws Exception {
+        if (command == null) {
+            throw new IllegalArgumentException("保存SKU失败：参数不能为空");
+        }
+        if (SkuSaveCommand.Kind.PRICE_ONLY == command.getKind()) {
+            return savePriceOnly(command);
+        }
+        if (command.getSpuId() == null || isBlank(command.getSkuCode())) {
             throw new IllegalArgumentException("保存SKU失败：spuId 与 skuCode 不能为空");
         }
-        Long tenantId = sku.getTenantId();
-        if (tenantId == null) {
+        Long tenantId = command.getTenantId();
+        String operator = command.getOperator();
+        if (tenantId == null || operator == null) {
             User user = userService.getCurrentUser();
             if (user != null) {
-                tenantId = user.getTenantId();
+                if (tenantId == null) {
+                    tenantId = user.getTenantId();
+                }
+                if (operator == null) {
+                    operator = user.getLoginName();
+                }
             }
         }
-        sku.setTenantId(tenantId);
+        command.setTenantId(tenantId);
+        command.setOperator(operator);
 
-        // 1. 主表：无 id 则先插入占位记录，拿到自增主键
-        if (sku.getId() == null) {
-            sku.setSkuName("");
-            sku.setSpecJson("[]");
-            sku.setSpecSummary("");
-            skuMapper.insert(sku);
+        Long skuId = command.getSkuId();
+        Sku current;
+        if (skuId == null) {
+            // 新增：先插入占位记录，拿到自增主键
+            Sku insert = new Sku();
+            insert.setSpuId(command.getSpuId());
+            insert.setSkuCode(command.getSkuCode());
+            insert.setTenantId(tenantId);
+            insert.setSkuName("");
+            insert.setSpecJson("[]");
+            insert.setSpecSummary("");
+            insert.setPurchaseDecimal(command.getPurchaseDecimal());
+            insert.setCommodityDecimal(command.getCommodityDecimal());
+            insert.setMarketPrice(command.getMarketPrice());
+            insert.setWholesaleDecimal(command.getWholesaleDecimal());
+            insert.setLowDecimal(command.getLowDecimal());
+            insert.setImageUrl(command.getImageUrl());
+            insert.setDefaultFlag(command.getDefaultFlag());
+            insert.setCreateSerial(operator);
+            insert.setUpdateSerial(operator);
+            skuMapper.insert(insert);
+            skuId = insert.getId();
+            current = skuMapper.selectByPrimaryKey(skuId);
+        } else {
+            current = skuMapper.selectAnyByIdForUpdate(skuId);
+            if (current == null) {
+                throw new IllegalStateException("保存SKU失败：记录不存在");
+            }
+            if (current.getDeletedAt() != null) {
+                if (!command.isRevive()) {
+                    throw new IllegalStateException("保存SKU失败：记录已删除");
+                }
+                skuMapper.reviveById(skuId);
+                current = skuMapper.selectAnyByIdForUpdate(skuId);
+            }
         }
 
-        // 2. 规格落库（唯一事实来源）：覆盖式保存，sort_no 强制重编号，保证拼接顺序固定
-        //    规格图片只允许一个维度携带（同一 SKU 最多一行有图），其余维度一律置空
-        skuSpecMapper.deleteBySkuId(sku.getId());
-        List<SkuSpec> toSave = new ArrayList<>();
+        // 覆盖写规格事实表：sort_no 强制重编号，仅第一行允许携带图片
+        skuSpecMapper.deleteBySkuId(skuId);
+        int sortNo = 1;
         boolean imageAssigned = false;
-        if (specs != null) {
-            int sortNo = 1;
-            for (SkuSpec spec : specs) {
+        if (command.getSpecs() != null) {
+            for (SkuSpec spec : command.getSpecs()) {
                 if (spec == null || isBlank(spec.getSpecValue())) {
                     continue;
                 }
                 SkuSpec item = new SkuSpec();
-                item.setSkuId(sku.getId());
+                item.setSkuId(skuId);
                 item.setSpecName("");
                 item.setSpecValue(spec.getSpecValue().trim());
                 if (!imageAssigned && !isBlank(spec.getImageUrl())) {
@@ -91,43 +158,114 @@ public class SkuService {
                 }
                 item.setSortNo(sortNo++);
                 item.setTenantId(tenantId);
-                toSave.add(item);
-            }
-        }
-        if (!toSave.isEmpty()) {
-            for (SkuSpec spec : toSave) {
-                skuSpecMapper.insert(spec);
+                skuSpecMapper.insert(item);
             }
         }
 
-        // 3. 查回该 SKU 最新规格，按 sort_no 排序（以数据库为准）
-        List<SkuSpec> latest = skuSpecMapper.selectBySkuId(sku.getId());
-
-        // 4. 代码生成 spec_json / spec_summary / sku_name
+        List<SkuSpec> latest = skuSpecMapper.selectBySkuId(skuId);
         Sku update = new Sku();
-        update.setId(sku.getId());
-        update.setSkuName(SkuSpecUtils.buildSkuName(latest));
-        update.setSpecJson(SkuSpecUtils.buildSpecJson(latest));
+        update.setId(skuId);
+        update.setSkuName(SkuSpecUtils.buildSkuName(latest, command.getSkuNameOverride()));
+        update.setSpecJson(SkuSpecUtils.buildSpecJson(latest, command.isCombo()));
         update.setSpecSummary(SkuSpecUtils.buildSpecSummary(latest));
-        update.setPurchaseDecimal(sku.getPurchaseDecimal());
-        update.setCommodityDecimal(sku.getCommodityDecimal());
-        update.setMarketPrice(sku.getMarketPrice());
-        update.setWholesaleDecimal(sku.getWholesaleDecimal());
-        update.setLowDecimal(sku.getLowDecimal());
-        update.setImageUrl(sku.getImageUrl());
-        update.setDefaultFlag(sku.getDefaultFlag());
-        update.setUpdateSerial(sku.getUpdateSerial());
+        update.setPurchaseDecimal(command.getPurchaseDecimal());
+        update.setCommodityDecimal(command.getCommodityDecimal());
+        update.setMarketPrice(command.getMarketPrice());
+        update.setWholesaleDecimal(command.getWholesaleDecimal());
+        update.setLowDecimal(command.getLowDecimal());
+        update.setImageUrl(command.getImageUrl());
+        update.setDefaultFlag(command.getDefaultFlag());
+        update.setUpdateSerial(operator);
+        update.setVersion(resolveVersion(command, current));
 
-        // 5. 乐观锁更新主表
-        Sku current = skuMapper.selectByPrimaryKey(sku.getId());
-        if (current == null) {
-            throw new IllegalStateException("保存SKU失败：记录不存在或已删除");
-        }
-        update.setVersion(current.getVersion());
-        if (skuMapper.updateSpecFields(update) == 0) {
+        int rows = command.isClearNullPrices()
+                ? skuMapper.updateSpecFieldsResetPrices(update)
+                : skuMapper.updateSpecFields(update);
+        if (rows == 0) {
             throw new IllegalStateException("保存SKU失败：数据已被其它操作修改，请刷新后重试");
         }
-        return sku.getId();
+        Sku latestRow = skuMapper.selectByPrimaryKey(skuId);
+        return buildResult(latestRow);
+    }
+
+    /**
+     * 存量修复：只重算冗余字段，不覆盖 sku_spec（普通商品使用）
+     */
+    @Transactional(value = "transactionManager", rollbackFor = Exception.class)
+    public SkuSaveResult rebuildRedundant(Long skuId, boolean combo, String skuNameOverride, String specSummaryOverride) {
+        if (skuId == null) {
+            return null;
+        }
+        Sku current = skuMapper.selectAnyByIdForUpdate(skuId);
+        if (current == null || current.getDeletedAt() != null) {
+            return null;
+        }
+        List<SkuSpec> latest = skuSpecMapper.selectBySkuId(skuId);
+        Sku update = new Sku();
+        update.setId(skuId);
+        update.setSkuName(SkuSpecUtils.buildSkuName(latest, skuNameOverride));
+        update.setSpecJson(SkuSpecUtils.buildSpecJson(latest, combo));
+        update.setSpecSummary(specSummaryOverride != null ? specSummaryOverride : SkuSpecUtils.buildSpecSummary(latest));
+        update.setVersion(current.getVersion());
+        if (skuMapper.updateSpecFields(update) == 0) {
+            throw new IllegalStateException("重建SKU规格失败：数据已被其它操作修改，请重试");
+        }
+        Sku latestRow = skuMapper.selectByPrimaryKey(skuId);
+        return buildResult(latestRow);
+    }
+
+    /**
+     * 仅更新价格/条码/图片等扩展字段（对应旧 updateExtendFields 语义，不动规格）
+     */
+    private SkuSaveResult savePriceOnly(SkuSaveCommand command) {
+        if (command.getSkuId() == null) {
+            throw new IllegalArgumentException("保存SKU失败：skuId 不能为空");
+        }
+        Sku current = skuMapper.selectAnyByIdForUpdate(command.getSkuId());
+        if (current == null || current.getDeletedAt() != null) {
+            throw new IllegalStateException("保存SKU失败：记录不存在或已删除");
+        }
+        Sku patch = new Sku();
+        patch.setId(command.getSkuId());
+        patch.setSkuCode(command.getSkuCode());
+        patch.setPurchaseDecimal(command.getPurchaseDecimal());
+        patch.setCommodityDecimal(command.getCommodityDecimal());
+        patch.setMarketPrice(command.getMarketPrice());
+        patch.setWholesaleDecimal(command.getWholesaleDecimal());
+        patch.setLowDecimal(command.getLowDecimal());
+        patch.setImageUrl(command.getImageUrl());
+        patch.setDefaultFlag(command.getDefaultFlag());
+        patch.setUpdateSerial(command.getOperator());
+        if (skuMapper.updateExtendFields(patch) == 0) {
+            throw new IllegalStateException("保存SKU失败：记录不存在或已删除");
+        }
+        Sku latestRow = skuMapper.selectByPrimaryKey(command.getSkuId());
+        SkuSaveResult result = new SkuSaveResult();
+        result.setId(command.getSkuId());
+        result.setSkuCode(latestRow.getSkuCode());
+        result.setSkuName(latestRow.getSkuName());
+        result.setSpecSummary(latestRow.getSpecSummary());
+        result.setVersion(latestRow.getVersion());
+        return result;
+    }
+
+    private Integer resolveVersion(SkuSaveCommand command, Sku current) {
+        if (command.getExpectedVersion() != null) {
+            return command.getExpectedVersion().intValue();
+        }
+        return current == null ? null : current.getVersion();
+    }
+
+    private SkuSaveResult buildResult(Sku latestRow) {
+        SkuSaveResult result = new SkuSaveResult();
+        if (latestRow != null) {
+            result.setId(latestRow.getId());
+            result.setSkuCode(latestRow.getSkuCode());
+            result.setSkuName(latestRow.getSkuName());
+            result.setSpecSummary(latestRow.getSpecSummary());
+            result.setVersion(latestRow.getVersion());
+        }
+        return result;
     }
 
     /**

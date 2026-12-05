@@ -35,7 +35,7 @@ export default {
   align-items: center;
   gap: 16px;
   padding: 8px 16px;
-  background: #f5f5f5;
+  background: var(--mb-bg, #f5f5f5);
 }
 .mobile-bottom-actions.is-single {
   justify-content: center;
@@ -49,7 +49,7 @@ export default {
   padding: 0;
   border: none;
   border-radius: 22px;
-  background: #1890ff;
+  background: var(--mb-primary, #1890ff);
   color: #fff;
   font-size: 16px;
   font-weight: 500;
@@ -59,7 +59,7 @@ export default {
   outline: none;
 }
 .mba-btn:active {
-  background: #096dd9;
+  background: var(--mb-primary-active, #096dd9);
 }
 /* 分组模式：按钮无缝相接、同一颜色，左按钮左圆角、右按钮右圆角 */
 .mobile-bottom-actions.is-grouped {
@@ -73,9 +73,9 @@ export default {
   border-left: 1px solid rgba(255, 255, 255, 0.45);
 }
 .is-grouped .mba-btn:first-child {
-  border-radius: 8px 0 0 8px;
+  border-radius: var(--mb-radius-control, 8px) 0 0 var(--mb-radius-control, 8px);
 }
 .is-grouped .mba-btn:last-child {
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 var(--mb-radius-control, 8px) var(--mb-radius-control, 8px) 0;
 }
 </style>

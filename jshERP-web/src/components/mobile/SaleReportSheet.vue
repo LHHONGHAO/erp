@@ -662,12 +662,12 @@
 .sr-goods + .sr-goods {
   margin-top: 8px;
 }
-/* 报表卡片：商品名称、规格文本比标准商品卡片小两个字号 */
+/* 报表卡片：商品名称比标准商品卡片小两个字号；规格比名称小一个字号 */
 .sr-goods ::v-deep .mpc-card__name {
   font-size: 15px;
 }
 .sr-goods ::v-deep .mpc-card__spec {
-  font-size: 13px;
+  font-size: 14px;
 }
 .sr-goods__qty {
   flex: none;

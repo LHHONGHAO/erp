@@ -1,5 +1,9 @@
 <template>
-  <a-row :gutter="24">
+  <div>
+    <!-- 手机端：标准手机单据添加页，注入请购单业务配置 -->
+    <mobile-bill-add-page v-if="isMobile" :bill="mobileBill" />
+    <!-- 电脑端：保留原请购单列表、审核、转采购订单等能力 -->
+    <a-row v-else :gutter="24">
     <a-col :md="24">
       <a-card :style="cardStyle" :bordered="false">
         <!-- 查询区域 -->
@@ -151,11 +155,14 @@
       </a-card>
     </a-col>
   </a-row>
+  </div>
 </template>
 <!-- by  ji  sheng  hua-->
 <script>
   import PurchaseApplyModal from './modules/PurchaseApplyModal'
   import PurchaseOrderModal from './modules/PurchaseOrderModal'
+  import MobileBillAddPage from './MobileBillAddPage'
+  import { PURCHASE_APPLY_MOBILE_BILL } from './config/billPresets'
   import BillDetail from './dialog/BillDetail'
   import BillExcelIframe from '@/components/tools/BillExcelIframe'
   import QuickEditModal from './dialog/QuickEditModal'
@@ -170,6 +177,7 @@
     components: {
       PurchaseApplyModal,
       PurchaseOrderModal,
+      MobileBillAddPage,
       BillDetail,
       BillExcelIframe,
       QuickEditModal,
@@ -190,6 +198,10 @@
           remark: ""
         },
         prefixNo: 'QGD',
+        // 手机端标准单据添加页业务配置
+        mobileBill: PURCHASE_APPLY_MOBILE_BILL,
+        // 是否手机宽度（<=768px 视为手机端）
+        isMobile: window.matchMedia('(max-width: 768px)').matches,
         urlPath: '/bill/purchase_apply',
         labelCol: {
           span: 5
@@ -233,9 +245,19 @@
       this.initQuickBtn()
       this.getDepotByCurrentUser()
     },
+    mounted () {
+      window.addEventListener('resize', this.updateDevice)
+    },
+    beforeDestroy () {
+      window.removeEventListener('resize', this.updateDevice)
+    },
     computed: {
     },
     methods: {
+      // 根据屏幕宽度切换手机端标准单据页/电脑端列表
+      updateDevice () {
+        this.isMobile = window.matchMedia('(max-width: 768px)').matches
+      }
     }
   }
 </script>

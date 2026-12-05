@@ -1,6 +1,6 @@
 <template>
   <div class="retail-sale-order">
-    <!-- 基础信息：单号/日期、店铺/开单员（均只读，绑定登录账号）、收银方式/会员 -->
+    <!-- 基础信息：单号/日期、店铺/开单员（只读），收银方式/往来对象按业务配置显示 -->
     <div class="rso-billinfo">
       <div class="rso-billinfo-grid-row">
         <div class="rso-billinfo-cell">
@@ -22,9 +22,9 @@
           <span class="rso-billinfo-readonly">{{ operatorName }}</span>
         </div>
       </div>
-      <!-- 收银方式在左，会员信息压缩在右 -->
+      <!-- 收银方式按业务配置显示，往来对象（会员/供应商/客户）由配置决定 -->
       <div class="rso-billinfo-grid-row">
-        <div class="rso-billinfo-cell rso-billinfo-cell--pay">
+        <div v-if="bill.showPayType" class="rso-billinfo-cell rso-billinfo-cell--pay">
           <span class="rso-billinfo-label">收银方式</span>
           <a-input :value="billForm.payType" readOnly class="rso-billinfo-field rso-pay-input"
                    @click="openPayPicker">
@@ -39,49 +39,46 @@
             </div>
           </div>
         </div>
-        <div class="rso-billinfo-cell rso-billinfo-cell--member">
-          <span class="rso-billinfo-label">会员信息</span>
+        <div class="rso-billinfo-cell rso-billinfo-cell--partner">
+          <span class="rso-billinfo-label">{{ bill.partnerLabel }}</span>
           <div class="rso-member-field">
-            <a-input ref="memberInput" :value="memberDisplay" readOnly placeholder="请选择会员"
-                     class="rso-member-input" @click="openMemberPicker">
+            <a-input ref="partnerInput" :value="partnerDisplay" readOnly :placeholder="bill.partnerPlaceholder"
+                     class="rso-member-input" @click="openPartnerPicker">
               <a-icon slot="suffix" type="down" class="rso-field-arrow" />
             </a-input>
-            <a-button icon="user-add" class="rso-member-add" @click="addMember" />
+            <a-button v-if="bill.partnerAdd" icon="user-add" class="rso-member-add" @click="addPartner" />
           </div>
-          <!-- 会员信息弹层：加载在输入框下方 -->
-          <div v-if="memberPickerVisible" class="rso-pop-panel rso-member-panel">
-            <div v-if="selectedMember" class="rso-member-current">
-              <div class="rso-member-avatar">{{ (selectedMember.contacts || '会').slice(0, 1) }}</div>
+          <!-- 往来对象弹层：点击输入框时加载卡片列表 -->
+          <div v-if="partnerPickerVisible" class="rso-pop-panel rso-member-panel">
+            <div v-if="selectedPartner" class="rso-member-current">
+              <div class="rso-member-avatar">{{ partnerAvatar }}</div>
               <div class="rso-member-current-main">
-                <div class="rso-member-current-name">{{ selectedMember.contacts || '未填写姓名' }}</div>
-                <div class="rso-member-current-sub">
-                  {{ selectedMember.telephone || '未填写电话' }}
-                  <span v-if="selectedMember.supplier"> · {{ selectedMember.supplier }}</span>
-                </div>
+                <div class="rso-member-current-name">{{ partnerName }}</div>
+                <div class="rso-member-current-sub">{{ partnerSub }}</div>
               </div>
-              <a class="rso-member-clear" @click="clearMember">不使用</a>
+              <a class="rso-member-clear" @click="clearPartner">不使用</a>
             </div>
             <div class="rso-member-search">
-              <a-input v-model="memberKeyword" placeholder="请输入手机号搜索" allowClear @pressEnter="searchMembers" />
-              <a-button type="primary" icon="search" @click="searchMembers">搜索</a-button>
+              <a-input v-model="partnerKeyword" :placeholder="bill.partnerSearchPlaceholder" allowClear @pressEnter="searchPartners" />
+              <a-button type="primary" icon="search" @click="searchPartners">搜索</a-button>
             </div>
             <div class="rso-member-list">
-              <div v-for="item in memberOptions" :key="item.id" class="rso-member-item" @click="pickMember(item)">
+              <div v-for="item in partnerOptions" :key="item.id" class="rso-member-item" @click="pickPartner(item)">
                 <div class="rso-member-item-main">
                   <span class="rso-member-item-supplier">{{ item.supplier }}</span>
-                  <span class="rso-member-item-name">{{ item.contacts || '未填写姓名' }}</span>
+                  <span class="rso-member-item-name">{{ item.contacts || '' }}</span>
                 </div>
                 <div class="rso-member-item-phone">{{ item.telephone || '' }}</div>
               </div>
-              <div v-if="memberOptions.length === 0" class="rso-member-empty">暂无会员</div>
+              <div v-if="partnerOptions.length === 0" class="rso-member-empty">{{ bill.partnerEmptyText }}</div>
             </div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- 弹层遮罩：点击空白关闭收银方式/会员信息弹层 -->
-    <div v-if="payPickerVisible || memberPickerVisible" class="rso-pop-mask" @click="closePickers"></div>
+    <!-- 弹层遮罩：点击空白关闭收银方式/往来对象弹层 -->
+    <div v-if="payPickerVisible || partnerPickerVisible" class="rso-pop-mask" @click="closePickers"></div>
 
     <!-- 开单商品列表 -->
     <div class="rso-cart">
@@ -104,43 +101,30 @@
             @touchmove="onSwipeMove($event)"
             @touchend="onSwipeEnd"
             @touchcancel="onSwipeEnd">
-          <div class="rso-goods-thumb">
-            <img v-if="cartImg(item)" :src="cartImg(item)" alt="" />
-            <a-icon v-else type="picture" class="rso-goods-thumb-icon" />
-          </div>
-          <div class="rso-goods-main">
-            <div class="rso-goods-head">
-              <div class="rso-goods-name">{{ item.name }}</div>
-              <div v-for="(line, i) in cartSpecLines(item)" :key="'spec-' + i" class="rso-goods-spec">
-                <span v-if="line.label" class="rso-goods-spec-label">{{ line.label }}：</span>
-                <span class="rso-goods-spec-value">{{ line.value }}</span>
-              </div>
-            </div>
-            <!-- 信息行：¥零售价 / 数量 / 折扣 / 金额（折扣与金额可点击改写本行结算金额） -->
-            <div class="rso-goods-foot">
+          <!-- 商品主体统一使用标准商品卡片，业务金额/数量操作放在信息行插槽 -->
+          <mobile-product-card
+            :item="item"
+            :image-size="72"
+            :spec-line-height="18"
+            meta-full-width>
+            <template #metaExtra>
               <span class="rso-goods-price">¥{{ cartPrice(item) }}</span>
-              <span class="rso-goods-qty">
-                <span class="rso-goods-kv-label">数量</span>
-                <span class="rso-goods-qty-num">{{ item.operNumber }}</span>
-              </span>
               <span class="rso-goods-discount" @click.stop="openLineAmountInput(index)">
                 <a-icon type="edit" class="rso-goods-discount-edit" />
                 <span>{{ lineDiscountText(item) }}</span>
                 <span class="rso-goods-discount-unit">折</span>
               </span>
               <span class="rso-goods-amount" @click.stop="openLineAmountInput(index)">
-                <span class="rso-goods-kv-label">金额</span>
                 <span class="rso-goods-amount-val">¥{{ lineSettleText(item) }}</span>
                 <a-icon type="edit" class="rso-goods-amount-edit" />
               </span>
-            </div>
-          </div>
-          <!-- 数量加减：卡片右侧、上移贴近标题、横向排列 -->
-          <div class="rso-goods-stepper">
-            <a-button size="small" icon="minus" :disabled="item.operNumber <= 1" @click.stop="changeQty(index, -1)" />
-            <span class="rso-goods-stepper-num">{{ item.operNumber }}</span>
-            <a-button size="small" icon="plus" @click.stop="changeQty(index, 1)" />
-          </div>
+              <span class="rso-goods-stepper">
+                <a-button size="small" icon="minus" :disabled="item.operNumber <= 1" @click.stop="changeQty(index, -1)" />
+                <span class="rso-goods-stepper-num">{{ item.operNumber }}</span>
+                <a-button size="small" icon="plus" @click.stop="changeQty(index, 1)" />
+              </span>
+            </template>
+          </mobile-product-card>
           </div>
         </div>
       </div>
@@ -162,19 +146,19 @@
             <span class="rso-bottom-value rso-bottom-discount">{{ discountDisplay }}<span class="rso-bottom-unit">折</span><a-icon type="edit" class="rso-bottom-edit" /></span>
           </div>
           <div class="rso-bottom-item rso-bottom-item--editable" @click="openSettleInput">
-            <span class="rso-bottom-label">结算金额</span>
+            <span class="rso-bottom-label">{{ bill.amountLabel }}</span>
             <span class="rso-bottom-value rso-bottom-amount">¥{{ settleDisplay }}<a-icon type="edit" class="rso-bottom-edit" /></span>
           </div>
         </div>
       </template>
     </mobile-bottom-bar>
-    <!-- 标准底部操作栏：结算 / 挂单 / 添加，三段均分、紧贴同色，固定在底栏正上方 -->
+    <!-- 标准底部操作栏：主操作（结算/采购）/ 挂单 / 添加 -->
     <mobile-bottom-actions grouped :buttons="bottomActions" @click="onBottomAction" />
 
-    <!-- 整单结算金额：标准输入弹层 -->
+    <!-- 整单金额：标准输入弹层 -->
     <mobile-input-popup
       :visible="settleInputVisible"
-      title="整单结算金额"
+      :title="'整单' + bill.amountLabel"
       :value="settleDraft"
       :placeholder="'原值 ¥' + settleDisplay"
       input-type="number"
@@ -197,10 +181,10 @@
       @confirm="onDiscountConfirm"
       @cancel="closeDiscountInput" />
 
-    <!-- 本行结算金额：标准输入弹层 -->
+    <!-- 本行金额：标准输入弹层 -->
     <mobile-input-popup
       :visible="lineAmountVisible"
-      title="结算金额"
+      :title="bill.amountLabel"
       :value="lineAmountDraft"
       :placeholder="'原值 ¥' + lineAmountBase"
       input-type="number"
@@ -233,8 +217,10 @@
       </div>
     </a-modal>
 
-    <!-- 新增会员 -->
-    <member-modal ref="memberModalForm" attach-to-body full-screen :z-index="1200" @ok="onMemberAdded"></member-modal>
+    <!-- 新增往来对象：会员/供应商/客户按业务配置切换 -->
+    <member-modal v-if="bill.partnerAdd === 'member'" ref="partnerModalForm" attach-to-body full-screen :z-index="1200" @ok="onPartnerAdded"></member-modal>
+    <vendor-modal v-else-if="bill.partnerAdd === 'vendor'" ref="partnerModalForm" attach-to-body full-screen :z-index="1200" @ok="onPartnerAdded"></vendor-modal>
+    <customer-modal v-else-if="bill.partnerAdd === 'customer'" ref="partnerModalForm" attach-to-body full-screen :z-index="1200" @ok="onPartnerAdded"></customer-modal>
 
     <!-- 标准添加商品弹层：选择/数量/最近常选逻辑内聚于模块，页面只做回填同步 -->
     <mobile-product-picker-v2
@@ -245,32 +231,42 @@
       @confirm="onPickerConfirm"
       @close="productPickerVisible = false" />
 
-    <!-- 结算成功：标准小票打印预览（80mm 小票纸） -->
-    <label-print-modal ref="receiptPrintModal" />
+    <!-- 结算成功：标准小票打印预览（80mm 小票纸，仅销售类单据） -->
+    <label-print-modal v-if="bill.printReceipt" ref="receiptPrintModal" />
   </div>
 </template>
 
 <script>
   import MemberModal from '@/views/system/modules/MemberModal'
+  import VendorModal from '@/views/system/modules/VendorModal'
+  import CustomerModal from '@/views/system/modules/CustomerModal'
   import MobileProductPickerV2 from '@/components/mobile/MobileProductPickerV2'
+  import MobileProductCard from '@/components/mobile/MobileProductCard'
   import MobileBottomActions from '@/components/mobile/MobileBottomActions'
   import { getAction, postAction } from '@/api/manage'
-  import { findBySelectRetail } from '@/api/api'
+  import { findBySelectRetail, findBySelectSup, findBySelectCus } from '@/api/api'
   import MobileBottomBar from '@/components/mobile/MobileBottomBar'
   import MobileInputPopup from '@/components/mobile/MobileInputPopup'
   import { LabelPrintModal } from '@/views/material/labelPrint'
   import { extractRetailSaleValues, extractReceiptRows } from '@/views/material/labelPrint/utils/retailSaleFormFields'
   import { saveLabelEditSnapshot } from '@/views/material/labelPrint/utils/labelEditSnapshot'
   import { USER_INFO } from '@/store/mutation-types'
-  import { setMobileHeaderActions, clearMobileHeaderActions } from '@/utils/mobilePageHeader'
+  import { setMobileHeaderActions, clearMobileHeaderActions, setMobileHeaderTitle, clearMobileHeaderTitle } from '@/utils/mobilePageHeader'
   import moment from 'moment'
   import { getRowImgUrl, getSpecDisplay } from '@/views/material/utils/materialDisplay'
 
   export default {
-    name: "RetailSaleOrderList",
+    name: 'MobileBillAddPage',
+    props: {
+      // 业务配置：单据类型、往来对象、按钮与金额文案、提交逻辑参数
+      bill: { type: Object, required: true }
+    },
     components: {
       MemberModal,
+      VendorModal,
+      CustomerModal,
       MobileProductPickerV2,
+      MobileProductCard,
       MobileBottomActions,
       MobileBottomBar,
       MobileInputPopup,
@@ -279,7 +275,7 @@
     data () {
       return {
         // 单据编号前缀（后端序列生成用）
-        prefixNo: 'LSCK',
+        prefixNo: this.bill.prefixNo,
         // 开单商品列表
         cartList: [],
         // 单据信息（与电脑端保持一致）
@@ -288,41 +284,35 @@
           operTime: null,
           number: '',
           depotId: undefined,
-          payType: '现金'
+          payType: this.bill.payTypeDefault || ''
         },
         // 仓库列表（默认仓库在提交时自动带出）
         depotList: [],
         // 提交订单保存中
         saving: false,
-        // 会员选择：弹窗、搜索关键字、会员列表、已选会员
-        memberPickerVisible: false,
-        memberKeyword: '',
-        memberOptions: [],
-        selectedMember: null,
+        // 往来对象选择：弹窗、搜索关键字、列表、已选对象
+        partnerPickerVisible: false,
+        partnerKeyword: '',
+        partnerOptions: [],
+        selectedPartner: null,
         // 收银方式：点击输入框弹出选择
         payPickerVisible: false,
-        payOptions: ['现金', '微信', '支付宝', '银行卡', '抖音核销', '预付款'],
+        payOptions: this.bill.payOptions || [],
         // 商品选择
         productPickerVisible: false,
         pickerKeyword: '',
-        // 标准底部操作按钮：结算 / 挂单 / 添加
-        bottomActions: [
-          { key: 'settle', text: '结算' },
-          { key: 'hold', text: '挂单' },
-          { key: 'add', text: '添加' }
-        ],
         // 挂单（未结算单据）：本地暂存列表与面板
         holdsVisible: false,
         holds: [],
-        // 整单结算金额：null 表示未改写，跟随各行结算金额累加
+        // 整单金额：null 表示未改写，跟随各行金额累加
         settleAmount: null,
         settleInputVisible: false,
         settleDraft: '',
-        // 折扣（折，10 = 原价）：改写后由折扣驱动结算金额
+        // 折扣（折，10 = 原价）：改写后由折扣驱动金额
         discount: 10,
         discountInputVisible: false,
         discountDraft: '',
-        // 本行结算金额改写弹层
+        // 本行金额改写弹层
         lineAmountVisible: false,
         lineAmountIndex: -1,
         lineAmountDraft: '',
@@ -365,11 +355,42 @@
         const d = this.discount - 0
         return (isFinite(d) ? d : 10).toFixed(1)
       },
-      // 会员输入框显示：会员名 + 电话号码（不再显示会员卡号）
-      memberDisplay () {
-        const m = this.selectedMember
-        if (!m) return ''
-        return [m.contacts, m.telephone].filter(Boolean).join(' ')
+      // 底部操作按钮：主操作文案（结算/采购）、挂单、添加由业务配置决定
+      bottomActions () {
+        const actions = [{ key: 'settle', text: this.bill.primaryText }]
+        if (this.bill.showHold) actions.push({ key: 'hold', text: '挂单' })
+        actions.push({ key: 'add', text: '添加' })
+        return actions
+      },
+      // 往来对象输入框显示：供应商取名称+联系人，会员取姓名+电话
+      partnerDisplay () {
+        const p = this.selectedPartner
+        if (!p) return ''
+        if (this.bill.partner === 'supplier' || this.bill.partner === 'customer') {
+          return [p.supplier, p.contacts].filter(Boolean).join(' ')
+        }
+        return [p.contacts, p.telephone].filter(Boolean).join(' ')
+      },
+      // 往来对象卡片：名称
+      partnerName () {
+        const p = this.selectedPartner || {}
+        if (this.bill.partner === 'supplier' || this.bill.partner === 'customer') {
+          return p.supplier || '未填写名称'
+        }
+        return p.contacts || '未填写姓名'
+      },
+      // 往来对象卡片：次要信息
+      partnerSub () {
+        const p = this.selectedPartner || {}
+        if (this.bill.partner === 'supplier' || this.bill.partner === 'customer') {
+          return [p.contacts, p.telephone].filter(Boolean).join(' ') || '未填写联系方式'
+        }
+        return [p.telephone, p.supplier].filter(Boolean).join(' ') || '未填写电话'
+      },
+      // 往来对象卡片：头像文字
+      partnerAvatar () {
+        const name = this.partnerName || ''
+        return name.slice(0, 1) || '客'
       },
       // 已选商品 → 添加商品弹层初始已选（打开即置顶展示，取消勾选即从本单移除）
       pickerSelectedGoods () {
@@ -429,18 +450,23 @@
     // 离开本页立即清空顶栏按钮，否则缓存的按钮会残留在首页等其它页面
     deactivated () {
       clearMobileHeaderActions()
+      clearMobileHeaderTitle()
     },
     beforeDestroy () {
       clearMobileHeaderActions()
+      clearMobileHeaderTitle()
     },
     methods: {
       registerMobileHeader () {
-        setMobileHeaderActions([
-          { key: 'hold', text: '挂单', handler: this.openHoldList },
-          { key: 'close', icon: 'close', title: '关闭', handler: this.onClosePage }
-        ])
+        setMobileHeaderTitle(this.bill.title)
+        const actions = []
+        if (this.bill.showHold) {
+          actions.push({ key: 'hold', text: '挂单', handler: this.openHoldList })
+        }
+        actions.push({ key: 'close', icon: 'close', title: '关闭', handler: this.onClosePage })
+        setMobileHeaderActions(actions)
       },
-      // 标准底部操作栏：结算 / 挂单 / 添加
+      // 标准底部操作栏：主操作（结算/采购）/ 挂单 / 添加
       onBottomAction (key) {
         if (key === 'add') {
           this.openMaterialSelect('')
@@ -455,7 +481,7 @@
         this.cartList = []
         this.settleAmount = null
         this.discount = 10
-        this.selectedMember = null
+        this.selectedPartner = null
         this.billForm.organId = undefined
         this.billForm.number = ''
         this.resetSwipe()
@@ -475,7 +501,7 @@
         const snapshot = JSON.parse(JSON.stringify({
           billForm: this.billForm,
           cartList: this.cartList,
-          selectedMember: this.selectedMember,
+          selectedPartner: this.selectedPartner,
           settleAmount: this.settleAmount,
           discount: this.discount
         }))
@@ -503,7 +529,7 @@
         const user = info || {}
         const tenant = user.tenantId === undefined || user.tenantId === null ? '' : user.tenantId
         const account = user.id !== undefined && user.id !== null ? user.id : (user.username || user.loginName || '')
-        return 'jsh.retailSale.holds.' + (tenant || '') + '_' + (account || 'default')
+        return 'jsh.mobileBill.holds.' + (this.bill.key || 'bill') + '.' + (tenant || '') + '_' + (account || 'default')
       },
       loadHolds () {
         try {
@@ -533,7 +559,7 @@
         // 否则 billTimeText 渲染时报错会导致整页不刷新（卡片和弹层都停在上一次状态）
         form.operTime = (d.billForm && d.billForm.operTime) ? moment(d.billForm.operTime) : moment()
         this.billForm = form
-        this.selectedMember = d.selectedMember ? Object.assign({}, d.selectedMember) : null
+        this.selectedPartner = d.selectedPartner ? Object.assign({}, d.selectedPartner) : null
         this.settleAmount = d.settleAmount === undefined ? null : d.settleAmount
         this.discount = d.discount === undefined ? 10 : d.discount
         this.closePickers()
@@ -570,7 +596,7 @@
         const raw = String(this.settleDraft == null ? '' : this.settleDraft).trim()
         const val = Number(raw)
         if (raw === '' || isNaN(val) || val < 0) {
-          this.$message.warning('请输入正确的结算金额')
+          this.$message.warning('请输入正确的' + this.bill.amountLabel)
           return
         }
         this.settleAmount = val.toFixed(2)
@@ -655,6 +681,14 @@
         if (removed > 0) tips.push('移除 ' + removed + ' 个')
         this.$message.success(tips.join('，') + '商品')
       },
+      // 商品单价：销售取零售价，请购取进货价，由业务配置的 priceField 决定
+      goodsPrice (item) {
+        const field = this.bill.priceField
+        if (field && item[field] != null) return item[field] - 0
+        if (item.billPrice != null) return item.billPrice - 0
+        if (item.purchaseDecimal != null) return item.purchaseDecimal - 0
+        return (item.commodityDecimal - 0) || 0
+      },
       // 商品数据 → 购物车项（保留原始 SKU 完整字段，供卡片展示）
       buildCartItem (item, qty) {
         return {
@@ -664,8 +698,9 @@
           name: item.name,
           standard: item.standard,
           model: item.model,
-          unitPrice: item.commodityDecimal,
+          unitPrice: this.goodsPrice(item),
           commodityDecimal: item.commodityDecimal,
+          purchaseDecimal: item.purchaseDecimal,
           operNumber: qty,
           settlePrice: null,
           skuCode: item.skuCode,
@@ -684,10 +719,7 @@
           retailPrice: item.retailPrice
         }
       },
-      // 开单商品卡片：图片 / 规格 / 零售价，与标准商品卡片保持一致
-      cartImg (item) {
-        return getRowImgUrl(item)
-      },
+      // 开单商品卡片：规格 / 零售价，与标准商品卡片保持一致
       cartSpec (item) {
         const spec = getSpecDisplay(item)
         if (spec) return spec
@@ -758,7 +790,7 @@
         const raw = String(this.lineAmountDraft == null ? '' : this.lineAmountDraft).trim()
         const val = Number(raw)
         if (raw === '' || isNaN(val) || val < 0) {
-          this.$message.warning('请输入正确的结算金额')
+          this.$message.warning('请输入正确的' + this.bill.amountLabel)
           return
         }
         const item = this.cartList[this.lineAmountIndex]
@@ -768,9 +800,9 @@
         this.lineAmountVisible = false
       },
       cartPrice (item) {
-        if (item.retailPrice != null) return item.retailPrice
-        if (item.commodityDecimal != null) return item.commodityDecimal
-        return '-'
+        // 销售展示零售价，其它单据展示计价单价（如进货价）
+        if (this.bill.priceField === 'commodityDecimal' && item.retailPrice != null) return item.retailPrice
+        return item.unitPrice != null ? item.unitPrice : '-'
       },
       // 修改数量：最小为 1，减到 0 不删除商品
       changeQty (index, delta) {
@@ -851,13 +883,13 @@
       },
       // 收银方式：点击输入框弹出选择面板
       openPayPicker () {
-        this.memberPickerVisible = false
+        this.partnerPickerVisible = false
         this.payPickerVisible = true
       },
-      // 关闭收银方式/会员信息弹层
+      // 关闭收银方式/往来对象弹层
       closePickers () {
         this.payPickerVisible = false
-        this.memberPickerVisible = false
+        this.partnerPickerVisible = false
       },
       closePayPicker () {
         this.payPickerVisible = false
@@ -866,75 +898,85 @@
         this.billForm.payType = payType
         this.closePayPicker()
       },
-      // 打开会员选择弹窗：点击输入框时加载会员列表
-      openMemberPicker () {
+      // 打开往来对象选择弹窗：点击输入框时加载卡片列表
+      openPartnerPicker () {
         this.payPickerVisible = false
-        if (this.memberPickerVisible) return
-        this.memberPickerVisible = true
-        if (this.memberOptions.length === 0) {
-          this.loadMembers()
+        if (this.partnerPickerVisible) return
+        this.partnerPickerVisible = true
+        if (this.partnerOptions.length === 0) {
+          this.loadPartners()
         }
       },
-      // 关闭会员选择弹窗：同时让输入框失焦，避免焦点回到输入框后再次触发弹窗
-      closeMemberPicker () {
-        this.memberPickerVisible = false
-        const input = this.$refs.memberInput
+      // 关闭往来对象选择弹窗：同时让输入框失焦，避免焦点回到输入框后再次触发弹窗
+      closePartnerPicker () {
+        this.partnerPickerVisible = false
+        const input = this.$refs.partnerInput
         if (input && input.blur) input.blur()
       },
-      // 加载会员（卡号 + 姓名），可滚动查看
-      loadMembers () {
-        findBySelectRetail({ key: this.memberKeyword, limit: 1 }).then(res => {
-          this.memberOptions = Array.isArray(res) ? res : []
+      // 往来对象查询接口：会员/客户/供应商按业务配置切换
+      partnerApi () {
+        if (this.bill.partner === 'supplier') return findBySelectSup
+        if (this.bill.partner === 'customer') return findBySelectCus
+        return findBySelectRetail
+      },
+      // 加载往来对象（卡片列表），可滚动查看
+      loadPartners () {
+        this.partnerApi()({ key: this.partnerKeyword, limit: 1 }).then(res => {
+          this.partnerOptions = Array.isArray(res) ? res : []
         })
       },
-      // 按手机号搜索会员
-      searchMembers () {
-        this.loadMembers()
+      // 按手机号/名称搜索往来对象
+      searchPartners () {
+        this.loadPartners()
       },
-      // 选中会员
-      pickMember (item) {
-        this.selectedMember = item
+      // 选中往来对象
+      pickPartner (item) {
+        this.selectedPartner = item
         this.billForm.organId = item.id
-        this.closeMemberPicker()
+        this.closePartnerPicker()
       },
-      // 取消会员
-      clearMember () {
-        this.selectedMember = null
+      // 取消往来对象
+      clearPartner () {
+        this.selectedPartner = null
         this.billForm.organId = undefined
-        this.closeMemberPicker()
+        this.closePartnerPicker()
       },
-      // 打开新增会员页面
-      addMember () {
-        const ref = this.$refs.memberModalForm
+      // 打开新增往来对象页面：会员/供应商/客户由业务配置决定
+      addPartner () {
+        const ref = this.$refs.partnerModalForm
         if (!ref) return
-        ref.title = '新增会员'
+        const titleMap = { member: '新增会员', vendor: '新增供应商', customer: '新增客户' }
+        ref.title = titleMap[this.bill.partnerAdd] || '新增'
         ref.add()
       },
-      // 新增会员保存后，将刚新增的会员回填到会员卡号输入框
-      onMemberAdded (member) {
-        this.memberKeyword = ''
-        const supplierNo = member && member.supplier
+      // 新增往来对象保存后，回填到输入框并补全 id（绑定单据 organId）
+      onPartnerAdded (partner) {
+        this.partnerKeyword = ''
+        const supplierNo = partner && partner.supplier
         if (!supplierNo) {
-          this.loadMembers()
+          this.loadPartners()
           return
         }
-        // 先用新增表单数据展示卡号与姓名，再用接口结果补全会员id（绑定单据organId）
-        this.selectedMember = {
+        this.selectedPartner = {
           supplier: supplierNo,
-          contacts: member.contacts,
-          telephone: member.telephone
+          contacts: partner.contacts,
+          telephone: partner.telephone
         }
-        findBySelectRetail({ key: supplierNo, limit: 1 }).then(res => {
+        if (partner.id) {
+          this.selectedPartner.id = partner.id
+          this.billForm.organId = partner.id
+        }
+        this.partnerApi()({ key: supplierNo, limit: 1 }).then(res => {
           const list = Array.isArray(res) ? res : []
           const hit = list.find(item => String(item.supplier) === String(supplierNo)) || list[0]
           if (hit) {
-            this.selectedMember = hit
+            this.selectedPartner = hit
             this.billForm.organId = hit.id
           }
           if (list.length > 0) {
-            this.memberOptions = list
+            this.partnerOptions = list
           } else {
-            this.loadMembers()
+            this.loadPartners()
           }
         })
       },
@@ -981,13 +1023,13 @@
           return
         }
         const total = this.cartTotal - 0
-        // 结算金额：默认等于各行结算金额累加（未改写行按零售价×数量），底栏仍可整单改写
+        // 金额：默认等于各行金额累加（未改写行按单价×数量），底栏仍可整单改写
         const getAmount = this.settleDisplay - 0
         const backAmount = getAmount > total ? getAmount - total : 0
         const debt = total > getAmount ? total - getAmount : 0
         const realAmount = getAmount
         const rows = this.cartList.map(item => {
-          const price = (item.unitPrice - 0) || (item.commodityDecimal - 0) || 0
+          const price = item.unitPrice - 0 || 0
           const qty = item.operNumber - 0 || 1
           return {
             barCode: item.barCode,
@@ -997,18 +1039,18 @@
             depotId: this.billForm.depotId,
             operNumber: qty,
             unitPrice: price,
-            // 本行结算金额写入明细金额（未改写时即零售价×数量）
+            // 本行金额写入明细金额（未改写时即单价×数量）
             allPrice: this.lineSettle(item).toFixed(2)
           }
         })
         const info = {
-          type: '出库',
-          subType: '销售',
+          type: this.bill.type,
+          subType: this.bill.subType,
           number: this.billForm.number,
           operTime: moment(this.billForm.operTime).format('YYYY-MM-DD HH:mm:ss'),
           organId: this.billForm.organId,
-          payType: this.billForm.payType,
-          totalPrice: total.toFixed(2),
+          payType: this.bill.showPayType ? this.billForm.payType : undefined,
+          totalPrice: (total * (this.bill.totalPriceSign == null ? 1 : this.bill.totalPriceSign)).toFixed(2),
           changeAmount: total.toFixed(2),
           getAmount: getAmount.toFixed(2),
           backAmount: backAmount.toFixed(2),
@@ -1028,16 +1070,15 @@
         }).then(res => {
           this.saving = false
           if (res && res.code === 200) {
-            this.$message.success('销售单保存成功：' + info.number)
-            // 先弹出标准小票打印预览（依赖当前开单数据），再清空
-            this.openReceiptPrint(info.number)
-            this.cartList = []
-            this.settleAmount = null
-            this.discount = 10
-            this.selectedMember = null
-            this.billForm.organId = undefined
-            this.billForm.number = ''
-            this.initBillForm()
+            this.$message.success(this.bill.saveSuccessText + info.number)
+            // 销售类单据弹出小票打印预览，其它单据直接结束
+            if (this.bill.printReceipt) {
+              this.openReceiptPrint(info.number)
+            }
+            this.clearOrder()
+            if (this.bill.afterSave === 'back') {
+              this.$router.back()
+            }
           } else {
             this.$message.warning((res && res.data && res.data.message) || '保存失败')
           }
@@ -1056,7 +1097,7 @@
         const values = extractRetailSaleValues({
           number,
           date: moment().format('YYYY-MM-DD HH:mm'),
-          memberName: this.selectedMember ? (this.selectedMember.supplier || this.selectedMember.contacts || '') : '',
+          memberName: this.selectedPartner ? (this.selectedPartner.supplier || this.selectedPartner.contacts || '') : '',
           depotName: depot.name || '',
           payType: this.billForm.payType,
           qtyTotal: this.cartCount,
@@ -1164,7 +1205,7 @@
         width: 84px;
       }
     }
-    &.rso-billinfo-cell--member {
+    &.rso-billinfo-cell--partner {
       flex: 1 1 0;
     }
     // 两列内空间有限：组件强制占满剩余宽度并允许收缩，缩小字号和内边距，保证单号、日期完整显示
@@ -1508,12 +1549,11 @@
     background: #ff4d4f;
     border-radius: 0 12px 12px 0;
   }
-  /* 开单商品卡片：左滑删除、加减器右侧上移、底部金额可点击改写 */
+  /* 开单商品卡片：外层保留白底/边框/左滑，内部商品主体使用标准商品卡片 */
   .rso-goods-card {
     position: relative;
     z-index: 1;
-    display: flex;
-    gap: 10px;
+    display: block;
     padding: 8px;
     margin-bottom: 0;
     background: #fff;
@@ -1524,92 +1564,29 @@
       background: #eceff3;
       border-color: #e0e4ea;
     }
-  }
-  .rso-goods-thumb {
-    flex: none;
-    width: 72px;
-    height: 72px;
-    border-radius: 8px;
-    overflow: hidden;
-    background: #edf3fb;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      object-position: center top;
-      display: block;
+    /deep/ .mpc-card {
+      margin-bottom: 0;
+      padding-right: 0;
     }
   }
-  .rso-goods-thumb-icon {
-    font-size: 20px;
-    color: #c3d4e8;
-  }
-  .rso-goods-main {
-    flex: 1 1 auto;
-    min-width: 0;
-    min-height: 72px;
-    display: flex;
-    flex-direction: column;
-  }
-  /* 标题与规格右侧预留加减器宽度，避免文字压到按钮 */
-  .rso-goods-head {
-    display: flex;
-    flex-direction: column;
-    padding-right: 100px;
-  }
-  .rso-goods-name {
-    font-size: 15px;
-    font-weight: 600;
-    line-height: 18px;
-    color: #1d2129;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .rso-goods-spec {
-    display: flex;
-    margin-top: 1px;
-    font-size: 12px;
-    line-height: 16px;
-    color: #40a9ff;
-    white-space: nowrap;
-    overflow: hidden;
-  }
-  .rso-goods-spec-label {
-    flex: none;
-  }
-  .rso-goods-spec-value {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .rso-goods-foot {
-    margin-top: auto;
-    display: flex;
-    align-items: flex-end;
-    gap: 8px;
-    font-size: 12px;
-    line-height: 18px;
-    white-space: nowrap;
-  }
-  .rso-goods-kv-label {
-    color: #40a9ff;
-  }
+  /* 信息行：零售价 / 折扣 / 金额 / 数量加减，金额与加减器靠右 */
   .rso-goods-price {
+    font-size: 12px;
+    line-height: 18px;
     color: #1890ff;
     font-weight: 600;
+    white-space: nowrap;
   }
   .rso-goods-discount {
     display: inline-flex;
     align-items: center;
     gap: 2px;
     color: #1890ff;
+    font-size: 12px;
+    line-height: 18px;
     font-weight: 600;
     cursor: pointer;
+    white-space: nowrap;
   }
   .rso-goods-discount-edit {
     font-size: 12px;
@@ -1618,27 +1595,18 @@
   .rso-goods-discount-unit {
     font-weight: 400;
   }
-  .rso-goods-qty {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .rso-goods-qty-num {
-    min-width: 14px;
-    color: #1d2129;
-    font-weight: 600;
-  }
   .rso-goods-amount {
     margin-left: auto;
     display: inline-flex;
     align-items: center;
     gap: 3px;
     cursor: pointer;
+    white-space: nowrap;
   }
   .rso-goods-amount-val {
     color: #1d2129;
-    font-size: 17px;
-    line-height: 22px;
+    font-size: 15px;
+    line-height: 20px;
     font-weight: 700;
     border-bottom: 1px dashed #1890ff;
   }
@@ -1648,14 +1616,19 @@
     opacity: 0.7;
   }
   .rso-goods-stepper {
-    position: absolute;
-    right: 16px;
-    top: 22px;
     display: flex;
     align-items: center;
+    flex: none;
+    white-space: nowrap;
+    /deep/ .ant-btn {
+      width: 24px;
+      height: 24px;
+      min-width: 24px;
+      padding: 0;
+    }
   }
   .rso-goods-stepper-num {
-    min-width: 24px;
+    min-width: 22px;
     text-align: center;
     font-size: 14px;
     color: #1d2129;

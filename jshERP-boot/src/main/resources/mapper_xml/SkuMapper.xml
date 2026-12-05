@@ -109,7 +109,7 @@
     ORDER BY id
   </select>
 
-  <!-- 组合搜索：spec_summary LIKE '%颜色:红%尺码:L%' -->
+  <!-- 组合搜索：spec_summary LIKE '%红;L%'（规格名已移除，仅匹配规格值） -->
   <select id="searchBySummary" resultMap="BaseResultMap">
     SELECT <include refid="Base_Column_List" />
     FROM `sku`

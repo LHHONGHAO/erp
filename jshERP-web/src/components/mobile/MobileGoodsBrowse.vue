@@ -404,41 +404,27 @@ export default {
     },
     /**
      * 常用规格卡：按当前类目取规格值频次 Top4。
-     * 联动类目（滚动高亮）→ /material/listCategorySkuValueStats（SQL 按类目+直接子类目统计，返回全部属性名），
-     * 「全部」→ /material/listSkuAttributeValueStats（全租户按属性名统计）。
-     * 属性名沿用旧版约定：优先「尺寸」，无值退「规格」。
+     * 规格名已移除，直接统计全部规格值。
      */
     loadFavSpecs() {
       var self = this
       var seq = ++this.favSeq
-      var promise
-      if (!this.spyCategoryId) {
-        promise = this.fetchFavRows('尺寸').then(function(rows) {
-          return rows.length ? rows : self.fetchFavRows('规格')
-        })
-      } else {
-        promise = getAction('/material/listCategorySkuValueStats', { categoryId: this.spyCategoryId })
-          .then(function(res) {
-            var rows = (res && res.data && res.data.rows) || []
-            var sizeRows = rows.filter(function(row) { return row.fieldName === '尺寸' })
-            var specRows = rows.filter(function(row) { return row.fieldName === '规格' })
-            return sizeRows.length ? sizeRows : specRows
-          })
+      var promise = this.spyCategoryId
+        ? getAction('/material/listCategorySkuValueStats', { categoryId: this.spyCategoryId })
+          .then(function(res) { return (res && res.data && res.data.rows) || [] })
           .catch(function() { return [] })
-      }
+        : this.fetchFavRows()
       promise.then(function(rows) {
         // 请求期间类目已再次切换：丢弃旧响应
         if (seq !== self.favSeq) return
         self.favSpecs = normalizeFavRows(rows)
       })
     },
-    /** 全部商品维度：按属性名统计规格值频次（rows 统一补 fieldName 后返回） */
-    fetchFavRows(attributeName) {
-      return getAction('/material/listSkuAttributeValueStats', { attributeName: attributeName })
+    /** 全部商品维度：统计规格值频次 */
+    fetchFavRows() {
+      return getAction('/material/listSkuAttributeValueStats')
         .then(function(res) {
-          return ((res && res.data && res.data.rows) || []).map(function(row) {
-            return Object.assign({ fieldName: attributeName }, row)
-          })
+          return (res && res.data && res.data.rows) || []
         })
         .catch(function() { return [] })
     },

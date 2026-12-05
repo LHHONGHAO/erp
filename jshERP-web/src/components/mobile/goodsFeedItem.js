@@ -1,4 +1,5 @@
 import { getRowImgUrl, getSpecDisplay } from '@/views/material/utils/materialDisplay'
+import { parseSpecLinesFromText } from '@/views/material/utils/goodsCardStandard'
 
 /**
  * 标准商品流卡片数据适配模块（商品信息页 / 添加商品弹层 / 标签打印共用）
@@ -38,24 +39,7 @@ export function splitSpecValues(specText, maxValues) {
 
 /** 规格文本 → 每个属性一行，值只取第一个（多值以 / 分隔），默认最多 2 行 */
 export function parseSpecLines(specText, maxLines) {
-  const limit = maxLines || 2
-  const lines = []
-  String(specText || '').split('\n').forEach(function(line) {
-    if (lines.length >= limit) return
-    let text = line.trim()
-    if (!text) return
-    let label = ''
-    let value = text
-    const idx = text.search(/[：:]/)
-    if (idx > -1) {
-      label = text.slice(0, idx).trim()
-      value = text.slice(idx + 1).trim()
-    }
-    value = value.split('/')[0].trim()
-    if (!value) return
-    lines.push({ label: label, value: value })
-  })
-  return lines
+  return parseSpecLinesFromText(specText, maxLines || 2)
 }
 
 /** 标准信息行：库存 */

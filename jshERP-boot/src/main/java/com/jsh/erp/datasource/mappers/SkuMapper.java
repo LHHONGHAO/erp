@@ -34,7 +34,7 @@ public interface SkuMapper {
     List<Sku> selectBySpuId(@Param("spuId") Long spuId, @Param("tenantId") Long tenantId);
 
     /**
-     * 组合搜索：spec_summary LIKE '%颜色:红%尺码:L%'
+     * 组合搜索：spec_summary LIKE '%红;L%'（规格名已移除，仅匹配规格值）
      */
     List<Sku> searchBySummary(@Param("spuId") Long spuId,
                               @Param("summary") String summary,

@@ -3,7 +3,7 @@
   <div class="sale-order-page" :style="cardStyle">
     <!-- 页面头部：标题 + 操作按钮，滚动时固定在顶部；手机端由全局蓝底顶栏承载（返回+标题+顶部按钮） -->
     <div class="so-header" v-if="device !== 'mobile'">
-      <span class="so-title">销售开单</span>
+      <span class="so-title">{{ bill.title }}</span>
       <div class="so-actions">
         <a-button icon="import" @click="handleImport">导入明细</a-button>
         <a-button icon="setting" style="margin-left: 8px" @click="handleColumnSetting">列设置</a-button>
@@ -11,23 +11,33 @@
         <a-button type="primary" style="margin-left: 8px" @click="handleOk">保存（Ctrl+S）</a-button>
       </div>
     </div>
-    <!-- 开单表单直接铺在页面中，非弹窗 -->
+    <!-- 商品单据表单直接铺在页面中，非弹窗 -->
     <div class="so-body">
-      <retail-out-modal ref="form" inline @close="onClose" @ok="onSaved" />
+      <goods-bill-form ref="form" inline :bill="bill" @close="onClose" @ok="onSaved" />
     </div>
   </div>
 </template>
 
 <script>
-  import RetailOutModal from './modules/RetailOutModal'
+  import GoodsBillForm from './modules/GoodsBillForm'
   import { mixinDevice } from '@/utils/mixin.js'
+  import {
+    setMobileHeaderActions,
+    clearMobileHeaderActions,
+    setMobileHeaderTitle,
+    clearMobileHeaderTitle
+  } from '@/utils/mobilePageHeader'
 
   export default {
-    name: 'RetailSaleOrderDesktop',
+    name: 'GoodsBillAddPage',
     components: {
-      RetailOutModal
+      GoodsBillForm
     },
     mixins: [mixinDevice],
+    props: {
+      // 业务配置：页面标题、单据类型、明细列、价格字段等均由调用方注入
+      bill: { type: Object, required: true }
+    },
     data () {
       return {
         // 容器高度，页面内容超出时出现滚动条
@@ -37,15 +47,37 @@
     mounted () {
       this.setHeight()
       window.addEventListener('resize', this.setHeight)
+      this.registerMobileHeader()
       // 进入页面即初始化新增单据表单
       this.$nextTick(() => {
         this.openForm()
       })
     },
+    // keep-alive 返回时重新注册手机端顶栏按钮
+    activated () {
+      this.registerMobileHeader()
+    },
+    deactivated () {
+      this.clearMobileHeader()
+    },
     beforeDestroy () {
       window.removeEventListener('resize', this.setHeight)
+      this.clearMobileHeader()
     },
     methods: {
+      // 手机端：把保存、重置注册到全局蓝色顶栏
+      registerMobileHeader () {
+        if (this.device !== 'mobile') return
+        setMobileHeaderTitle(this.bill.title)
+        setMobileHeaderActions([
+          { key: 'reset', text: '重置', handler: this.handleReset },
+          { key: 'save', text: '保存', type: 'primary', handler: this.handleOk }
+        ])
+      },
+      clearMobileHeader () {
+        clearMobileHeaderActions()
+        clearMobileHeaderTitle()
+      },
       // 按窗口高度计算内容区高度（与商品信息列表页保持一致）
       setHeight () {
         this.cardStyle = 'height:' + (document.documentElement.clientHeight - 100) + 'px'
@@ -55,7 +87,7 @@
         const form = this.$refs.form
         if (!form) return
         form.action = 'add'
-        form.title = '销售开单'
+        form.title = this.bill.title
         form.disableSubmit = false
         form.add()
       },

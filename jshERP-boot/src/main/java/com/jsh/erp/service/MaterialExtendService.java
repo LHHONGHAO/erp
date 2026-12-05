@@ -236,7 +236,7 @@ public class MaterialExtendService {
 
     /**
      * 从 specValues 还原规格明细，顺序与录入顺序一致（saveSku 会重排 sort_no）
-     * specValues 元素格式：{attributeName, valueText, image, valueCode, ...}
+     * specValues 元素格式：{valueText, image, valueCode, ...}
      */
     private List<SkuSpec> buildSpecs(String specValues) {
         List<SkuSpec> specs = new ArrayList<>();
@@ -257,12 +257,8 @@ public class MaterialExtendService {
                 if (StringUtil.isEmpty(valueText)) {
                     continue;
                 }
-                String specName = item.getString("attributeName");
-                if (StringUtil.isEmpty(specName)) {
-                    specName = item.getString("name");
-                }
                 SkuSpec spec = new SkuSpec();
-                spec.setSpecName(StringUtil.isEmpty(specName) ? ("规格" + (i + 1)) : specName);
+                spec.setSpecName("");
                 spec.setSpecValue(valueText);
                 spec.setImageUrl(item.getString("image"));
                 specs.add(spec);
@@ -281,20 +277,17 @@ public class MaterialExtendService {
                 JSONArray arr = JSONArray.parseArray(specValues);
                 for (int i = 0; i < arr.size(); i++) {
                     JSONObject item = arr.getJSONObject(i);
-                    String attributeName = item.getString("attributeName");
                     String valueText = item.getString("valueText");
+                    if (StringUtil.isEmpty(valueText)) {
+                        valueText = item.getString("value");
+                    }
                     if (!StringUtil.isNotEmpty(valueText)) {
                         continue;
                     }
-                    // 优先使用前端带出的编码，缺失时查询/创建属性值字典
+                    // 规格名已移除：优先使用前端带出的编码，缺失时按规格值生成稳定短码
                     String valueCode = item.getString("valueCode");
                     if (!StringUtil.isNotEmpty(valueCode)) {
-                        JSONObject subValues = item.getJSONObject("subValues");
-                        String detail = subValues == null ? null : subValues.toJSONString();
-                        valueCode = materialAttrValueService.getOrCreateValueCode(categoryId, attributeName, valueText, detail);
-                    }
-                    if (!StringUtil.isNotEmpty(valueCode)) {
-                        continue;
+                        valueCode = buildValueCode(valueText);
                     }
                     orderedCodes.add(valueCode);
                 }
@@ -304,6 +297,15 @@ public class MaterialExtendService {
         }
         // 类别允许任意多个规格维度，所有值编码都需纳入SKU码以保持组合唯一。
         return skuCodeGenerator.generateSkuCode(materialCode, orderedCodes);
+    }
+
+    /** 规格值短码：规格名移除后不再依赖属性字典，按规格值文本生成稳定的 6 位编码 */
+    private String buildValueCode(String valueText) {
+        String hash = Integer.toHexString(valueText.trim().hashCode()).toUpperCase(Locale.ROOT);
+        while (hash.length() < 6) {
+            hash = "0" + hash;
+        }
+        return hash.length() > 8 ? hash.substring(hash.length() - 8) : hash;
     }
 
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)

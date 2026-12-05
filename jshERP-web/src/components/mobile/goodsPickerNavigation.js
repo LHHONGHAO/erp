@@ -35,12 +35,13 @@ export function matchesCategory(item, id, map) {
   return !!category && category === String(id)
 }
 
+// 规格名已移除：规格行不再有固定名称，直接取/匹配规格值
 export function itemSpec(item) {
   var goods = item && !item.recentFlag && item.goods
   var lines = (goods && goods.specLines) || []
   for (var i = 0; i < lines.length; i++) {
     var line = lines[i]
-    if (line && (line.label === '尺寸' || line.label === '规格') && line.value) {
+    if (line && line.value) {
       return String(line.value).replace(/\s+/g, '')
     }
   }
@@ -51,8 +52,7 @@ export function matchesSpec(item, text, zone, map) {
   if (!item || item.recentFlag || !item.goods) return false
   if (zone && !matchesCategory(item, zone, map)) return false
   return (item.goods.specLines || []).some(function(line) {
-    return line && (line.label === '尺寸' || line.label === '规格') &&
-      String(line.value || '').replace(/\s+/g, '') === text
+    return line && String(line.value || '').replace(/\s+/g, '') === text
   })
 }
 

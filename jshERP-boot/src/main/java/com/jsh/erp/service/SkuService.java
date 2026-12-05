@@ -78,12 +78,12 @@ public class SkuService {
         if (specs != null) {
             int sortNo = 1;
             for (SkuSpec spec : specs) {
-                if (spec == null || isBlank(spec.getSpecName()) || isBlank(spec.getSpecValue())) {
+                if (spec == null || isBlank(spec.getSpecValue())) {
                     continue;
                 }
                 SkuSpec item = new SkuSpec();
                 item.setSkuId(sku.getId());
-                item.setSpecName(spec.getSpecName().trim());
+                item.setSpecName("");
                 item.setSpecValue(spec.getSpecValue().trim());
                 if (!imageAssigned && !isBlank(spec.getImageUrl())) {
                     item.setImageUrl(spec.getImageUrl().trim());

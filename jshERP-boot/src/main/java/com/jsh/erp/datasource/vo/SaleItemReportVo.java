@@ -7,13 +7,33 @@ import java.math.BigDecimal;
  */
 public class SaleItemReportVo {
 
+    private Long billId;
+
+    private String status;
+
     private String number;
 
     private String operTime;
 
+    private String userName;
+
+    /** 客户/会员名称：无客户时为空，前端显示“零售” */
+    private String customerName;
+
     private String mname;
 
     private String sku;
+
+    /** 套餐行：套餐名称、分组、套餐数量、组合串（规格1;规格2…） */
+    private String comboTitle;
+
+    private String comboName;
+
+    private String comboGroup;
+
+    private BigDecimal comboQty;
+
+    private String comboSpec;
 
     private String imgName;
 
@@ -24,6 +44,22 @@ public class SaleItemReportVo {
     private BigDecimal realUnitPrice;
 
     private BigDecimal costPrice;
+
+    public Long getBillId() {
+        return billId;
+    }
+
+    public void setBillId(Long billId) {
+        this.billId = billId;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
+    }
 
     public String getNumber() {
         return number;
@@ -41,6 +77,22 @@ public class SaleItemReportVo {
         this.operTime = operTime;
     }
 
+    public String getUserName() {
+        return userName;
+    }
+
+    public void setUserName(String userName) {
+        this.userName = userName;
+    }
+
+    public String getCustomerName() {
+        return customerName;
+    }
+
+    public void setCustomerName(String customerName) {
+        this.customerName = customerName;
+    }
+
     public String getMname() {
         return mname;
     }
@@ -55,6 +107,46 @@ public class SaleItemReportVo {
 
     public void setSku(String sku) {
         this.sku = sku;
+    }
+
+    public String getComboTitle() {
+        return comboTitle;
+    }
+
+    public void setComboTitle(String comboTitle) {
+        this.comboTitle = comboTitle;
+    }
+
+    public String getComboName() {
+        return comboName;
+    }
+
+    public void setComboName(String comboName) {
+        this.comboName = comboName;
+    }
+
+    public String getComboGroup() {
+        return comboGroup;
+    }
+
+    public void setComboGroup(String comboGroup) {
+        this.comboGroup = comboGroup;
+    }
+
+    public BigDecimal getComboQty() {
+        return comboQty;
+    }
+
+    public void setComboQty(BigDecimal comboQty) {
+        this.comboQty = comboQty;
+    }
+
+    public String getComboSpec() {
+        return comboSpec;
+    }
+
+    public void setComboSpec(String comboSpec) {
+        this.comboSpec = comboSpec;
     }
 
     public String getImgName() {

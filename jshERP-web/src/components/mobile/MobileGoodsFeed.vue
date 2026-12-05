@@ -35,9 +35,8 @@
             @touchend="onTouchEnd(item)"
             @touchcancel="onTouchEnd(item)">
             <mobile-product-card
-              :name="item.name"
-              :img-url="deferImage ? '' : item.imgUrl"
-              :specs="item.specs"
+              :item="item"
+              :hide-image="deferImage"
               :items="item.items"
               :price="showPrice ? item.price : ''"
               :highlight-spec="highlightSpec"

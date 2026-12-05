@@ -74,6 +74,12 @@ public class DepotItemVo4WithInfoEx extends DepotItem{
 
     private BigDecimal stock;
 
+    /** 套餐组合串（jsh_combo_sku.spec_summary，各组合商品规格串用分号连接） */
+    private String comboSpec;
+
+    /** 套餐名称（jsh_combo.name） */
+    private String comboTitle;
+
     public Long getMId() {
         return MId;
     }
@@ -352,5 +358,21 @@ public class DepotItemVo4WithInfoEx extends DepotItem{
 
     public void setStock(BigDecimal stock) {
         this.stock = stock;
+    }
+
+    public String getComboSpec() {
+        return comboSpec;
+    }
+
+    public void setComboSpec(String comboSpec) {
+        this.comboSpec = comboSpec;
+    }
+
+    public String getComboTitle() {
+        return comboTitle;
+    }
+
+    public void setComboTitle(String comboTitle) {
+        this.comboTitle = comboTitle;
     }
 }

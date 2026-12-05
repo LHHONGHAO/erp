@@ -57,12 +57,11 @@
           <a-form-item :labelCol="labelCol" :wrapperCol="wrapperCol" label="规格配置" v-if="parentId" class="mcm-spec-item">
             <div v-for="(module, mIndex) in specModules" :key="mIndex" class="mcm-spec-card">
               <div class="mcm-spec-card-head">
-                <a-input v-model="module.name" class="mcm-spec-name" placeholder="请输入规格名称" />
-                <div class="mcm-spec-card-head-right">
+                <div class="mcm-spec-switch">
                   <a-switch size="small" v-model="module.enableImage" />
                   <span class="mcm-spec-switch-label">可添加规格图片</span>
-                  <a-button type="link" size="small" class="mcm-spec-card-del" @click="removeSpecModule(mIndex)"><a-icon type="delete" /></a-button>
                 </div>
+                <a-button type="link" size="small" class="mcm-spec-card-del" @click="removeSpecModule(mIndex)"><a-icon type="delete" /></a-button>
               </div>
               <div class="mcm-spec-divider"></div>
               <div v-for="(value, vIndex) in module.childNames" :key="vIndex" class="mcm-spec-value-row">
@@ -192,21 +191,9 @@
             let formData = Object.assign(this.model, values);
             // 一级类目同样维护默认单位，直接沿用表单值
             const configuredModules = this.specModules.map(item => ({
-              name: (item.name || '').trim(),
               enableImage: !!item.enableImage,
               childNames: (item.childNames || []).map(value => (value || '').trim()).filter(value => !!value)
             }))
-            if (configuredModules.some(item => !item.name)) {
-              that.$message.warning('请填写所有规格名称')
-              that.confirmLoading = false
-              return
-            }
-            const names = configuredModules.map(item => item.name.toLowerCase())
-            if (new Set(names).size !== names.length) {
-              that.$message.warning('规格名称不能重复')
-              that.confirmLoading = false
-              return
-            }
             const duplicatedValue = configuredModules.some(item => {
               const values = item.childNames.map(value => value.toLowerCase())
               return new Set(values).size !== values.length
@@ -260,8 +247,8 @@
           const parsed = JSON.parse(config)
           if (!Array.isArray(parsed)) return []
           return parsed.map(item => typeof item === 'string'
-            ? { name: item, enableImage: false, childNames: [] }
-            : { name: item.name || '', enableImage: !!item.enableImage, childNames: (item.childNames || []).slice() })
+            ? { enableImage: false, childNames: [item] }
+            : { enableImage: !!item.enableImage, childNames: (item.childNames || []).slice() })
         } catch (e) { return [] }
       },
       // 选择/清空上级目录：清空时规格配置一并清掉
@@ -272,7 +259,7 @@
         }
       },
       addSpecModule() {
-        this.specModules.push({ name: '', enableImage: false, childNames: [] })
+        this.specModules.push({ enableImage: false, childNames: [] })
       },
       removeSpecModule(index) { this.specModules.splice(index, 1) },
       // 卡片内新增一行规格值
@@ -315,13 +302,18 @@
     flex: 0 0 80px;
     width: 80px !important;
     max-width: 80px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
     padding-right: 8px;
+    /* 与输入框同高：标题与输入值同一基线 */
+    line-height: 32px;
     text-align: right;
   }
   .mm-sheet-modal .ant-form-item-label > label {
     color: #333;
     font-size: 16px;
-    line-height: 24px;
+    line-height: 32px;
     white-space: nowrap;
   }
   .mm-sheet-modal .ant-form-item-control-wrapper {
@@ -355,15 +347,10 @@
     justify-content: space-between;
     gap: 8px;
   }
-  .mcm-spec-card-head-right {
+  .mcm-spec-switch {
     display: flex;
     align-items: center;
     gap: 8px;
-    flex: none;
-  }
-  .mcm-spec-name {
-    flex: 1 1 auto;
-    min-width: 0;
   }
   .mcm-spec-switch-label {
     font-size: 14px;

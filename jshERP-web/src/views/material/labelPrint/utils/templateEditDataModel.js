@@ -1,4 +1,4 @@
-import { normalizeSpecBlocks } from './goodsSpecBlocks'
+import { normalizeSpecBlocks, isSpecNameKey } from './goodsSpecBlocks'
 import { buildLabelAttrs } from '@/views/material/utils/materialDisplay'
 
 function firstValue(source, keys) {
@@ -39,7 +39,10 @@ export function normalizeEditorData(data) {
   return {
     version: 1,
     title: source.title == null ? '' : String(source.title),
-    fields: fields.filter(function(field) { return field && field.key != null && field.key !== '' }).map(function(field) {
+    fields: fields.filter(function(field) {
+      // 规格名已移除：旧模板遗留的规格名字段不再保存
+      return field && field.key != null && field.key !== '' && !isSpecNameKey(field.key)
+    }).map(function(field) {
       const item = {
         key: String(field.key),
         label: field.label == null ? String(field.key) : String(field.label),

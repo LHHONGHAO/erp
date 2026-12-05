@@ -22,6 +22,13 @@ const SPEC_NAME_RE = /^item(\d+)_specname(\d+)$/
 const SPEC_VALUE_RE = /^item(\d+)_specvalue(\d+)(?:_(\d+))?$/
 const SPEC_NAME_TEXT_RE = /^([^：:]+)[：:]\s*(.*)$/
 const VALUE_SEPARATOR_RE = /[、,，／/|]/
+
+/** 属性值只取首值：多值以分隔符连接时取第一段 */
+function firstSpecValue(value) {
+  const text = value == null ? '' : String(value).trim()
+  if (!text) return ''
+  return text.split(VALUE_SEPARATOR_RE)[0].trim()
+}
 // 尺寸表达式：数字 × 数字，乘号支持 * x X ×，可带 cm/mm/m/厘米/毫米/米
 const SIZE_TAIL_RE = /[\s]*\d+(?:\.\d+)?\s*[*xX×]\s*\d+(?:\.\d+)?\s*(?:cm|mm|m|厘米|毫米|米)?$/i
 const SIZE_ONLY_RE = /^\d+(?:\.\d+)?\s*[*xX×]\s*\d+(?:\.\d+)?\s*(?:cm|mm|m|厘米|毫米|米)?$/i
@@ -89,11 +96,6 @@ export function isSpecItemKey(key) {
   return !!parseSpecItemKey(key)
 }
 
-/** 规格名显示文本（带分隔符） */
-export function formatSpecName(name) {
-  return name ? name + '：' : ''
-}
-
 /** 商品行 → 规格段列表 */
 function splitSpecSegments(row) {
   if (!row) return []
@@ -129,11 +131,13 @@ function stripSpecSize(text) {
   return value.replace(SIZE_TAIL_RE, '').trim()
 }
 
-/** 规格块结构归一化：[{ name, values: [] }]，过滤空值 */
+/** 规格块结构归一化：[{ name, values: [] }]，过滤空值；规格名已移除，仅套餐标记保留名称 */
 export function normalizeSpecBlocks(blocks) {
   const list = Array.isArray(blocks) ? blocks : []
   return list.map(function(block) {
-    const name = block && block.name != null ? String(block.name).replace(/：$/, '').trim() : ''
+    // 规格名已从业务移除：普通规格块名称一律为空，仅套餐组合串（规格N）保留名称
+    const combo = !!(block && (block.combo === true || isComboSpecName(block.name)))
+    const name = combo && block.name != null ? String(block.name).replace(/：$/, '').trim() : ''
     const values = (block && Array.isArray(block.values) ? block.values : [])
       .map(function(value) { return value == null ? '' : String(value).trim() })
     const normalized = { name: name, values: values.filter(function(value) { return value !== '' }) }
@@ -141,10 +145,10 @@ export function normalizeSpecBlocks(blocks) {
     if (block && block.categoryName) normalized.categoryName = String(block.categoryName)
     if (block && Array.isArray(block.categoryMemberIds)) normalized.categoryMemberIds = block.categoryMemberIds.map(function(id) { return String(id) })
     if (block && block.blockNo != null) normalized.blockNo = Number(block.blockNo)
-    if (block && block.sourceName) normalized.sourceName = String(block.sourceName)
     if (block && Array.isArray(block.sourceValues)) normalized.sourceValues = block.sourceValues.map(function(value) { return String(value == null ? '' : value) })
+    if (combo) normalized.combo = true
     return normalized
-  }).filter(function(block) { return block.name !== '' || block.values.length > 0 })
+  }).filter(function(block) { return block.values.length > 0 || block.combo === true })
 }
 
 /**
@@ -179,24 +183,25 @@ export function parseGoodsSpecBlocks(row, options) {
     const matched = SPEC_NAME_TEXT_RE.exec(segment)
     if (matched) {
       const name = matched[1].trim()
-      const values = String(matched[2] || '')
-        .split(VALUE_SEPARATOR_RE)
-        .map(function(value) { return stripSize ? stripSpecSize(value) : value.trim() })
-        .filter(function(value) { return value !== '' })
+      const rawText = String(matched[2] || '').trim()
+      // 套餐组合串（规格N）保留完整内容；普通属性只取第一个值
+      const valueText = isComboSpecName(name) ? rawText : firstSpecValue(rawText)
+      if (!valueText) return
       const last = blocks[blocks.length - 1]
       if (last && last.name === name) {
-        last.values = last.values.concat(values)
-      } else {
-        blocks.push({ name: name, values: values })
+        // 同名属性只保留首值，不再追加后续值
+        return
       }
+      blocks.push({ name: name, values: [valueText] })
       return
     }
     const last = blocks[blocks.length - 1]
     if (last) {
-      last.values.push(segment)
-    } else {
-      blocks.push({ name: '', values: [segment] })
+      // 无属性名的后续段属于同一属性的更多值，按标准只保留首值
+      return
     }
+    const firstValue = firstSpecValue(segment)
+    if (firstValue) blocks.push({ name: '', values: [firstValue] })
   })
   return blocks
 }
@@ -227,19 +232,24 @@ function specBlocksFromJson(source) {
       childNames.forEach(function(child) {
         const name = String(child == null ? '' : child).trim()
         const value = subValues[child]
-        const text = value == null ? '' : String(value).trim()
+        const text = firstSpecValue(value)
         if (name && text) blocks.push({ name: name, values: [text] })
       })
       return
     }
+    // 规格名已从业务数据移除：普通规格值不再带名称，仅套餐组合串保留「规格N」标记
     const name = String(item.name || item.attributeName || '').trim()
     const value = item.value != null ? item.value : item.valueText
     const text = value == null ? '' : String(value).trim()
-    if (!name || !text) return
-    blocks.push({
+    if (!text) return
+    const block = {
       name: name,
-      values: text.split(VALUE_SEPARATOR_RE).map(function(part) { return part.trim() }).filter(function(part) { return part !== '' })
-    })
+      // 套餐组合串（规格N）保留完整内容；普通属性只取第一个值
+      values: [(isComboSpecName(name) || item.combo) ? text : firstSpecValue(text)]
+    }
+    // 套餐标记（规格名移除后用于识别套餐组合串，不参与规格名展示）
+    if (item.combo) block.combo = true
+    blocks.push(block)
   })
   return blocks
 }
@@ -268,6 +278,57 @@ export function specBlocksFromRow(row) {
   return parseGoodsSpecBlocks(row)
 }
 
+/** 套餐组合规格名：规格1、规格2…（套餐保存约定） */
+const COMBO_SPEC_NAME_RE = /^规格([0-9]+)$/
+
+/** 规格名是否为套餐组合规格 */
+export function isComboSpecName(name) {
+  return COMBO_SPEC_NAME_RE.test(String(name == null ? '' : name).trim())
+}
+
+/**
+ * 规格块是否为套餐组合规格：非空且全部为「规格1/规格2…」
+ * 套餐商品按组合顺序把每个商品的组合串（商品名（规格值/规格值））保存为规格N，
+ * 打印时直接按顺序输出组合串，不套用品类规格映射。
+ */
+export function isComboSpecBlocks(blocks) {
+  const list = Array.isArray(blocks) ? blocks : []
+  if (!list.length) return false
+  return list.every(function(block) {
+    return !!block && (block.combo === true || isComboSpecName(block.name))
+  })
+}
+
+/** 套餐组合串列表：有规格序号时按序号排序，否则保持原有顺序 */
+export function comboSpecValuesFromBlocks(blocks) {
+  const list = (Array.isArray(blocks) ? blocks : [])
+    .filter(function(block) { return !!block && (block.combo === true || isComboSpecName(block.name)) })
+  if (list.some(function(block) { return isComboSpecName(block.name) })) {
+    list.sort(function(a, b) {
+      return comboSpecNo(a.name) - comboSpecNo(b.name)
+    })
+  }
+  return list
+    .reduce(function(list, block) {
+      ;(block.values || []).forEach(function(value) {
+        const text = value == null ? '' : String(value).trim()
+        if (text) list.push(text)
+      })
+      return list
+    }, [])
+}
+
+/** 套餐组合串文本：每个组合商品一行（商品名（属性1首值/属性2首值）） */
+export function comboSpecTextFromBlocks(blocks) {
+  return comboSpecValuesFromBlocks(blocks).join('\n')
+}
+
+/** 规格序号：规格1 → 1 */
+function comboSpecNo(name) {
+  const matched = COMBO_SPEC_NAME_RE.exec(String(name == null ? '' : name).trim())
+  return matched ? Number(matched[1]) : 0
+}
+
 /**
  * 去掉规格块内的尺寸描述（编辑态回填规则）
  *
@@ -276,17 +337,17 @@ export function specBlocksFromRow(row) {
 function stripSpecBlockSizes(blocks) {
   return normalizeSpecBlocks(blocks).map(function(block) {
     const item = {
-      name: stripSpecSize(block.name),
+      name: block.name,
       values: block.values.map(stripSpecSize).filter(function(value) { return value !== '' })
     }
     if (block.categoryId != null) item.categoryId = block.categoryId
     if (block.categoryName) item.categoryName = block.categoryName
     if (block.categoryMemberIds) item.categoryMemberIds = block.categoryMemberIds.slice()
     if (block.blockNo != null) item.blockNo = block.blockNo
-    if (block.sourceName) item.sourceName = block.sourceName
     if (block.sourceValues) item.sourceValues = block.sourceValues.slice()
+    if (block.combo) item.combo = true
     return item
-  }).filter(function(block) { return block.name !== '' || block.values.length > 0 })
+  }).filter(function(block) { return block.values.length > 0 || block.combo === true })
 }
 
 /**
@@ -307,19 +368,18 @@ export function buildSpecBlocksFromCategory(specConfig) {
   if (!Array.isArray(config)) return []
   const blocks = []
   config.forEach(function(item) {
-    let name = ''
     let childNames = []
     if (typeof item === 'string') {
-      name = item.trim()
+      childNames = [item]
     } else if (item && typeof item === 'object') {
-      name = String(item.name || '').trim()
       childNames = Array.isArray(item.childNames) ? item.childNames : []
     }
     const values = childNames.map(function(value) {
       return String(value == null ? '' : value).trim()
     }).filter(function(value) { return value !== '' })
-    if (!name && !values.length) return
-    blocks.push({ name: name, values: values })
+    if (!values.length) return
+    // 规格名已移除：规格块只保留位置与值，不再生成任何名称
+    blocks.push({ name: '', values: values })
   })
   return blocks
 }

@@ -86,8 +86,8 @@
                   <template slot="customBarCode" slot-scope="text, record">
                     <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                     <a-popover placement="right" trigger="click">
-                      <template slot="content"><img :src="getImgUrl(record.imgName, record.imgLarge)" width="500px" /></template>
-                      <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getImgUrl(record.imgName, record.imgSmall)" class="item-img" title="查看大图" /></div>
+                      <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
+                      <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
                     </a-popover>
                   </template>
                 </a-table>
@@ -175,8 +175,8 @@
                   <template slot="customBarCode" slot-scope="text, record">
                     <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                     <a-popover placement="right" trigger="click">
-                      <template slot="content"><img :src="getImgUrl(record.imgName, record.imgLarge)" width="500px" /></template>
-                      <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getImgUrl(record.imgName, record.imgSmall)" class="item-img" title="查看大图" /></div>
+                      <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
+                      <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
                     </a-popover>
                   </template>
                 </a-table>
@@ -248,8 +248,8 @@
               <template slot="customBarCode" slot-scope="text, record">
                 <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getImgUrl(record.imgName, record.imgLarge)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getImgUrl(record.imgName, record.imgSmall)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
+                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -307,8 +307,8 @@
               <template slot="customBarCode" slot-scope="text, record">
                 <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getImgUrl(record.imgName, record.imgLarge)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getImgUrl(record.imgName, record.imgSmall)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
+                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -393,8 +393,8 @@
               <template slot="customBarCode" slot-scope="text, record">
                 <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getImgUrl(record.imgName, record.imgLarge)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getImgUrl(record.imgName, record.imgSmall)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
+                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -507,8 +507,8 @@
               <template slot="customBarCode" slot-scope="text, record">
                 <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getImgUrl(record.imgName, record.imgLarge)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getImgUrl(record.imgName, record.imgSmall)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
+                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -602,8 +602,8 @@
               <template slot="customBarCode" slot-scope="text, record">
                 <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getImgUrl(record.imgName, record.imgLarge)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getImgUrl(record.imgName, record.imgSmall)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
+                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -688,8 +688,8 @@
               <template slot="customBarCode" slot-scope="text, record">
                 <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getImgUrl(record.imgName, record.imgLarge)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getImgUrl(record.imgName, record.imgSmall)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
+                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -807,8 +807,8 @@
               <template slot="customBarCode" slot-scope="text, record">
                 <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getImgUrl(record.imgName, record.imgLarge)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getImgUrl(record.imgName, record.imgSmall)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
+                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -908,8 +908,8 @@
               <template slot="customBarCode" slot-scope="text, record">
                 <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getImgUrl(record.imgName, record.imgLarge)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getImgUrl(record.imgName, record.imgSmall)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
+                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -965,8 +965,8 @@
               <template slot="customBarCode" slot-scope="text, record">
                 <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getImgUrl(record.imgName, record.imgLarge)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getImgUrl(record.imgName, record.imgSmall)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
+                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -1010,8 +1010,8 @@
               <template slot="customBarCode" slot-scope="text, record">
                 <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getImgUrl(record.imgName, record.imgLarge)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getImgUrl(record.imgName, record.imgSmall)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
+                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -1055,8 +1055,8 @@
               <template slot="customBarCode" slot-scope="text, record">
                 <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getImgUrl(record.imgName, record.imgLarge)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getImgUrl(record.imgName, record.imgSmall)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
+                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -1100,8 +1100,8 @@
               <template slot="customBarCode" slot-scope="text, record">
                 <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getImgUrl(record.imgName, record.imgLarge)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getImgUrl(record.imgName, record.imgSmall)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
+                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -1149,8 +1149,8 @@
               <template slot="customBarCode" slot-scope="text, record">
                 <div :style="record.imgName?'float:left;line-height:30px':'float:left;'">{{record.barCode}}</div>
                 <a-popover placement="right" trigger="click">
-                  <template slot="content"><img :src="getImgUrl(record.imgName, record.imgLarge)" width="500px" /></template>
-                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getImgUrl(record.imgName, record.imgSmall)" class="item-img" title="查看大图" /></div>
+                  <template slot="content"><img :src="getSkuImgUrl(record.imgName)" width="500px" /></template>
+                  <div class="item-info" v-if="record.imgName"><img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" /></div>
                 </a-popover>
               </template>
             </a-table>
@@ -1183,7 +1183,8 @@
 
 <script>
   import pick from 'lodash.pick'
-  import { getAction, postAction, getFileAccessHttpUrl } from '@/api/manage'
+  import { getAction, postAction } from '@/api/manage'
+  import { getSkuImgUrl, getSkuThumbUrl } from '@/views/material/utils/materialDisplay'
   import { findBillDetailByNumber, findFinancialDetailByNumber, getPlatformConfigByKey, getCurrentSystemConfig} from '@/api/api'
   import { getMpListShort, getCheckFlag, exportXlsPost } from "@/utils/util"
   import BillPrintIframe from './BillPrintIframe'
@@ -1924,14 +1925,6 @@
             }
           }
         })
-      },
-      getImgUrl(imgName, type) {
-        if(imgName && imgName.split(',')) {
-          type = type? type + '/':''
-          return getFileAccessHttpUrl('systemConfig/static/' + type + imgName.split(',')[0])
-        } else {
-          return ''
-        }
       },
       //三联打印新版
       handlePrintPro() {

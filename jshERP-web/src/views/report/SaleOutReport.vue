@@ -1,6 +1,7 @@
 <!-- from 7 5 2 7 1 8 9 2 0 -->
 <template>
-  <a-row :gutter="24">
+  <div>
+  <a-row v-if="!isMobile" :gutter="24">
     <a-col :md="24">
       <a-card :style="cardStyle" :bordered="false">
         <!-- 查询区域 -->
@@ -153,6 +154,64 @@
       </a-card>
     </a-col>
   </a-row>
+    <mobile-search-page
+      v-else
+      v-model="mobileKeyword"
+      title="销售统计"
+      placeholder="搜索商品名称 / 条码 / 规格"
+      scroll-body
+      @back="goBack">
+      <div class="ss-wrap">
+        <!-- 统计日期区间 -->
+        <div class="ss-date-row">
+          <a-range-picker
+            v-model="mobileDateRange"
+            format="YYYY-MM-DD"
+            :allowClear="false"
+            size="small"
+            @change="onMobileDateChange"
+          />
+        </div>
+
+        <div v-if="mobileLoading" class="ss-empty">加载中...</div>
+        <div v-else-if="mobileRowsFiltered.length === 0" class="ss-empty">暂无销售商品</div>
+        <div v-else>
+          <div v-for="(row, index) in mobileRowsFiltered" :key="row.number + '-' + index" class="ss-card">
+            <mobile-product-card
+              :item="row"
+              :image-size="56"
+              :spec-line-height="16"
+              meta-full-width>
+              <template #side>
+                <div class="ss-card__qty">
+                  <span>数量</span>
+                  <em>{{ mQty(row.operNumber) }}</em>
+                </div>
+              </template>
+            </mobile-product-card>
+            <div class="ss-card__metrics">
+              <div class="ss-metric">
+                <span>成本价</span>
+                <em>¥{{ mMoney((Number(row.costPrice) || 0) * (Number(row.operNumber) || 0)) }}</em>
+              </div>
+              <div class="ss-metric">
+                <span>单价</span>
+                <em>¥{{ mMoney(row.unitPrice) }}</em>
+              </div>
+              <div class="ss-metric">
+                <span>折扣</span>
+                <em>{{ mDiscount(row) }}</em>
+              </div>
+              <div class="ss-metric ss-metric--settle">
+                <span>结算价</span>
+                <em>¥{{ mMoney((Number(row.realUnitPrice) || 0) * (Number(row.operNumber) || 0)) }}</em>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </mobile-search-page>
+  </div>
 </template>
 <script>
   import { JeecgListMixin } from '@/mixins/JeecgListMixin'
@@ -160,6 +219,8 @@
   import {getAction} from '@/api/manage'
   import {findBySelectCus, queryMaterialCategoryTreeList, getAllOrganizationTreeByUser} from '@/api/api'
   import JEllipsis from '@/components/jeecg/JEllipsis'
+  import MobileSearchPage from '@/components/mobile/MobileSearchPage'
+  import MobileProductCard from '@/components/mobile/MobileProductCard'
   import moment from 'moment'
   import Vue from 'vue'
   export default {
@@ -167,6 +228,8 @@
     mixins:[JeecgListMixin],
     components: {
       JEllipsis,
+      MobileSearchPage,
+      MobileProductCard,
       VNodes: {
         functional: true,
         render: (h, ctx) => ctx.props.vnodes,
@@ -174,6 +237,12 @@
     },
     data () {
       return {
+        // 手机端（iframe 宽度即手机宽度）：使用标准手机端页面展示商品卡片
+        isMobile: typeof window !== 'undefined' && window.innerWidth <= 768,
+        mobileKeyword: '',
+        mobileLoading: false,
+        mobileDateRange: [moment(), moment()],
+        mobileRows: [],
         labelCol: {
           span: 5
         },
@@ -236,7 +305,23 @@
         }
       }
     },
+    computed: {
+      // 手机端商品卡片：按关键字过滤（商品名称 / 条码 / 规格）
+      mobileRowsFiltered() {
+        const keyword = (this.mobileKeyword || '').trim().toLowerCase()
+        if (!keyword) return this.mobileRows
+        return this.mobileRows.filter(row => {
+          const text = ((row.mname || '') + ' ' + (row.sku || '')).toLowerCase()
+          return text.indexOf(keyword) > -1
+        })
+      }
+    },
     created () {
+      if (this.isMobile) {
+        // 手机端：页面加载即展示销售报表的商品卡片
+        this.loadMobileData()
+        return
+      }
       this.initCustomer()
       this.getDepotData()
       this.loadAllOrgaData()
@@ -246,6 +331,49 @@
     },
     methods: {
       moment,
+      // 手机端加载商品卡片：按所选日期区间查询已售商品
+      loadMobileData() {
+        const range = this.mobileDateRange || []
+        if (!range[0] || !range[1]) return
+        this.mobileLoading = true
+        getAction('/depotHead/findSaleItemList', {
+          beginTime: moment(range[0]).format('YYYY-MM-DD'),
+          endTime: moment(range[1]).format('YYYY-MM-DD')
+        }).then(res => {
+          const list = (res && res.code === 200 && res.data && res.data.rows) ? res.data.rows : []
+          this.mobileRows = list
+          this.mobileLoading = false
+        }).catch(() => {
+          this.mobileRows = []
+          this.mobileLoading = false
+        })
+      },
+      // 手机端切换统计日期
+      onMobileDateChange() {
+        this.loadMobileData()
+      },
+      goBack() {
+        if (window.history.length > 1) {
+          window.history.back()
+        }
+      },
+      // 数量：去掉多余小数位
+      mQty(value) {
+        return String(Number(value) || 0)
+      },
+      mMoney(value) {
+        return (Number(value) || 0).toFixed(2)
+      },
+      // 折扣：按结算价/单价折算，保留一位小数，无折扣显示10折
+      mDiscount(row) {
+        const unit = Number(row.unitPrice) || 0
+        const real = Number(row.realUnitPrice) || 0
+        if (!unit || !real) return '—'
+        const discount = real / unit * 10
+        if (discount > 9.95) return '10折'
+        if (discount < 0.05) return '0折'
+        return parseFloat(discount.toFixed(1)) + '折'
+      },
       create(){
       },
       getQueryParams() {
@@ -364,4 +492,76 @@
 </script>
 <style scoped>
   @import '~@assets/less/common.less'
+
+  /* 手机端销售统计：商品卡片 */
+  .ss-wrap {
+    padding: 0 12px 16px;
+    box-sizing: border-box;
+  }
+  .ss-date-row {
+    padding: 4px 0 10px;
+  }
+  .ss-empty {
+    padding: 60px 0;
+    text-align: center;
+    font-size: 14px;
+    color: #999;
+  }
+  .ss-card {
+    padding: 12px;
+    margin-bottom: 10px;
+    background: #fff;
+    border-radius: 10px;
+  }
+  .ss-card /deep/ .mpc-card {
+    margin-bottom: 0;
+    padding-right: 0;
+  }
+  .ss-card__qty {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+  }
+  .ss-card__qty span {
+    font-size: 12px;
+    color: #999;
+  }
+  .ss-card__qty em {
+    font-style: normal;
+    font-size: 15px;
+    font-weight: 600;
+    color: #333;
+  }
+  .ss-card__metrics {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px dashed #f0f0f0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+  }
+  .ss-metric {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    text-align: center;
+  }
+  .ss-metric span {
+    font-size: 11px;
+    color: #999;
+  }
+  .ss-metric em {
+    font-style: normal;
+    font-size: 13px;
+    font-weight: 600;
+    color: #333;
+    white-space: nowrap;
+  }
+  .ss-metric--settle em {
+    color: #f5222d;
+  }
 </style>

@@ -33,7 +33,7 @@
  */
 import { pxToMm, mmToPx, CODE_KEY_PREFIX, fillSeparatorText, resolveSeparatorWidth } from './labelSchema'
 import { GOODS_KEY, GOODS_TABLE_KEY } from './goodsLabelLayout'
-import { normalizeSpecBlocks, isSpecNameKey } from './goodsSpecBlocks'
+import { normalizeSpecBlocks, isSpecNameKey, parseSpecItemKey, specValueKey } from './goodsSpecBlocks'
 import { normalizeSpecMapping, flattenSpecMapping } from './categorySpec'
 import { normalizeEditorData } from './templateEditDataModel'
 
@@ -77,6 +77,17 @@ function isListKey(key) {
   return key === GOODS_KEY || key === GOODS_TABLE_KEY || key === 'dn_table'
 }
 
+/**
+ * 旧规格元素 key 迁移为新位置制 key（去掉属性名身份，只保留类别 / 块号 / 值号）
+ * 规格名已从业务移除，规格名元素统一返回空串由调用方丢弃。
+ */
+function migrateSpecKey(key) {
+  var parsed = parseSpecItemKey(key)
+  if (!parsed) return key
+  if (parsed.kind === 'name') return ''
+  return specValueKey(parsed.rowNo, parsed.blockNo, parsed.valueNo, parsed.categoryId)
+}
+
 function findAttr(attrs, key) {
   var list = attrs || []
   for (var i = 0; i < list.length; i++) {
@@ -108,7 +119,8 @@ export function editorStateToV2(state, meta) {
   var flowKeys = hasFlowConfig ? src.flowElementKeys.filter(function(key) { return !!key }) : []
 
   ;(src.selectedAttrs || []).forEach(function(key, index) {
-    if (!key) return
+    // 规格名已移除：旧模板遗留的规格名元素不再写入
+    if (!key || isSpecNameKey(key)) return
     var style = styles[key] || {}
     var attr = findAttr(src.allAttrs, key)
     var custom = !!(attr && attr.isCustom) || String(key).indexOf('custom_') === 0
@@ -134,12 +146,6 @@ export function editorStateToV2(state, meta) {
     if (style.height) element.height = pxToMm(style.height)
     // 文字对齐随模板保存，编辑器/打印共用
     element.textAlign = style.textAlign === 'center' || style.textAlign === 'right' ? style.textAlign : 'left'
-    // 规格块几何与排版只挂在属性名（锚点）上：折行随模板保存，编辑器/打印共用
-    if (isSpecNameKey(key)) {
-      element.specWrap = !!style.specWrap
-      // 仅用户手动拖宽过的规格块才保存固定块宽，其余按内容自然并列
-      if (style.specWidthLocked && style.width > 0) element.specWidth = pxToMm(style.width)
-    }
     if (custom) {
       element.custom = true
       // 分页标签：文案由运行时页码决定，绑定字段而不是固定文本
@@ -295,13 +301,13 @@ export function editorStateToV2(state, meta) {
     title: src.formTitle,
     specBlocks: specBlocks
   })
-  // 编辑页关闭的规格名/规格值随模板保存，跨端打开仍保持隐藏
+  // 编辑页关闭的规格值随模板保存，跨端打开仍保持隐藏（规格名 key 不写入）
   var hiddenItemKeys = (Array.isArray(src.hiddenItemKeys) ? src.hiddenItemKeys : [])
-    .filter(function(key) { return !!key })
+    .filter(function(key) { return !!key && !isSpecNameKey(key) })
   if (hiddenItemKeys.length) v2.hiddenItemKeys = hiddenItemKeys
   // 「表单数据」里勾选的项：元素面板始终列出这些项，与画布上是否已删除无关
   var formDataKeys = (Array.isArray(src.formDataCheckedKeys) ? src.formDataCheckedKeys : [])
-    .filter(function(key) { return !!key })
+    .filter(function(key) { return !!key && !isSpecNameKey(key) })
   if (formDataKeys.length) v2.formDataKeys = formDataKeys
   return v2
 }
@@ -323,9 +329,20 @@ export function v2ToEditorState(raw) {
   var goodsFields = null
   // 文本转码元素（textCodeFrom=text）：key → 码类型，导入时还原为文本元素上的码类型标记
   var textCodeTypes = {}
+  // 旧模板的规格块几何挂在规格名元素上：丢弃名称元素前先按块记录，迁移给第一个规格值
+  var migratedNameStyles = {}
 
   elements.forEach(function(element) {
     if (!element) return
+    // 规格名已移除：旧模板残留的规格名元素不参与渲染，几何迁移到块内第一个规格值
+    if (isSpecNameKey(element.key)) {
+      var nameParsed = parseSpecItemKey(element.key)
+      if (nameParsed) {
+        migratedNameStyles[specValueKey(nameParsed.rowNo, nameParsed.blockNo, 1, nameParsed.categoryId)] = element
+      }
+      return
+    }
+    if (element.key) element.key = migrateSpecKey(element.key)
     if ((element.type === 'barcode' || element.type === 'qrcode') && element.textCodeFrom === 'text' && element.key) {
       textCodeTypes[element.key] = element.type
     }
@@ -380,10 +397,14 @@ export function v2ToEditorState(raw) {
     if (element.height) style.height = mmToPx(element.height)
     // 文字对齐所有文本元素通用还原
     style.textAlign = element.textAlign === 'center' || element.textAlign === 'right' ? element.textAlign : 'left'
-    if (isSpecNameKey(key)) {
-      style.specWrap = !!element.specWrap
-      if (element.specWidth > 0) {
-        style.width = mmToPx(element.specWidth)
+    // 旧模板规格块几何（原挂在规格名元素上）迁移到第一个规格值
+    var nameStyle = migratedNameStyles[key]
+    if (nameStyle) {
+      style.x = mmToPx(nameStyle.x || 0)
+      style.y = mmToPx(nameStyle.y || 0)
+      style.specWrap = !!nameStyle.specWrap
+      if (nameStyle.specWidth > 0) {
+        style.width = mmToPx(nameStyle.specWidth)
         style.specWidthLocked = true
       }
     }
@@ -458,10 +479,10 @@ export function v2ToEditorState(raw) {
     specMapping: normalizeSpecMapping(v2.specMapping),
     specMappingReady: v2.specMappingReady === true && normalizeSpecMapping(v2.specMapping).length > 0,
     editorData: normalizeEditorData(v2.editorData),
-    // 编辑页关闭的规格名/规格值，重新打开时保持不显示
-    hiddenItemKeys: Array.isArray(v2.hiddenItemKeys) ? v2.hiddenItemKeys.slice() : [],
+    // 编辑页关闭的规格值，重新打开时保持不显示（旧规格名 key 清除并迁移位置制）
+    hiddenItemKeys: (Array.isArray(v2.hiddenItemKeys) ? v2.hiddenItemKeys : []).map(migrateSpecKey).filter(Boolean),
     // 「表单数据」勾选项：元素面板始终显示，画布删除不影响
-    formDataCheckedKeys: Array.isArray(v2.formDataKeys) ? v2.formDataKeys.slice() : [],
+    formDataCheckedKeys: (Array.isArray(v2.formDataKeys) ? v2.formDataKeys : []).map(migrateSpecKey).filter(Boolean),
     labelWidth: mmToPx(paper.width || 40),
     labelHeight: mmToPx(paper.height || 30),
     overflowMode: layout.overflowMode === 'ellipsis' ? 'ellipsis' : 'wrap',
@@ -517,6 +538,9 @@ export function v2ToSchemaView(raw) {
   var layout = v2.layout || {}
   var elements = (Array.isArray(layout.elements) ? layout.elements : []).map(function(el, index) {
     if (!el) return null
+    // 规格名已移除：旧模板中的规格名元素不再渲染
+    if (isSpecNameKey(el.key)) return null
+    var migratedKey = migrateSpecKey(el.key)
     if (el.type === 'barcode' || el.type === 'qrcode') {
       return {
         id: el.id || ('code_' + index),
@@ -534,7 +558,7 @@ export function v2ToSchemaView(raw) {
     return {
       id: el.id || ('e_' + index),
       type: 'text',
-      field: el.key,
+      field: migratedKey,
       label: el.label || '',
       text: el.text,
       // 间隔符标记随视图传递：LabelPaper 按它整宽裁剪、单行不折行

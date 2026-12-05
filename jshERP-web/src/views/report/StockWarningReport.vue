@@ -8,7 +8,7 @@
     placeholder="搜索商品名称 / 规格 / 条码"
     :show-filter="false"
     scroll-body
-    @back="$router.back()"
+    @back="onMobileBack"
     @camera="ocrVisible = true">
 
     <template #actions>
@@ -35,21 +35,13 @@
           :key="item._key"
           class="sw-card"
           :class="{ 'is-disabled': isMobileDisabled(item) }">
-          <div class="sw-card__head">
-            <div class="sw-card__thumb">
-              <img v-if="item.imgName" :src="thumbSrc(item.imgName)" alt="" />
-              <a-icon v-else type="picture" class="sw-card__thumb-icon" />
-            </div>
-            <div class="sw-card__main">
-              <div class="sw-card__name-row">
-                <span class="sw-card__name">{{ item.mname }}</span>
-                <span v-if="isMobileDisabled(item)" class="sw-card__off">已停用</span>
-                <span v-if="item.depotName" class="sw-card__depot">{{ item.depotName }}</span>
-              </div>
-              <div v-if="mobileSpec(item)" class="sw-card__spec">{{ mobileSpec(item) }}</div>
-              <div v-if="item.barCode" class="sw-card__code">{{ item.barCode }}</div>
-            </div>
-          </div>
+          <!-- 上方商品信息：标准商品卡片（图片、名称、规格均由组件统一提取） -->
+          <mobile-product-card :item="item">
+            <template #nameExtra>
+              <span v-if="isMobileDisabled(item)" class="sw-card__off">已停用</span>
+              <span v-if="item.depotName" class="sw-card__depot">{{ item.depotName }}</span>
+            </template>
+          </mobile-product-card>
           <div class="sw-card__stock-row">
             <div class="sw-card__stock">
               <span class="sw-card__stock-label">当前库存</span>
@@ -199,6 +191,7 @@
   import { getMpListShort } from "@/utils/util"
   import MobileSearchPage from '@/components/mobile/MobileSearchPage'
   import MobileHeaderActions from '@/components/mobile/MobileHeaderActions'
+  import MobileProductCard from '@/components/mobile/MobileProductCard'
   import OcrRecognizeModal from '@/views/material/modules/OcrRecognizeModal'
   import Vue from 'vue'
   export default {
@@ -208,6 +201,7 @@
       JEllipsis,
       MobileSearchPage,
       MobileHeaderActions,
+      MobileProductCard,
       OcrRecognizeModal
     },
     data () {
@@ -225,6 +219,8 @@
           depotId: undefined,
           mpList: getMpListShort(Vue.ls.get('materialPropertyList'))  //扩展属性
         },
+        // 手机端不执行列表 mixin 的自动加载，避免与 loadMobileData 重复请求
+        disableMixinCreated: typeof window !== 'undefined' && window.innerWidth <= 768,
         ipagination:{
           pageSize: 11,
           pageSizeOptions: ['11', '21', '31', '101', '201']
@@ -266,7 +262,7 @@
           list: "/depotItem/findStockWarningCount"
         },
         // ==================== 手机端状态 ====================
-        isNarrowScreen: false,
+        isNarrowScreen: typeof window !== 'undefined' && window.innerWidth <= 768,
         mobileKeyword: '',
         mobileLoading: false,
         mobileRows: [],
@@ -304,7 +300,12 @@
         var mobile = window.innerWidth <= 768
         if (mobile === this.isNarrowScreen) return
         this.isNarrowScreen = mobile
-        if (mobile && !this.mobileRows.length) this.loadMobileData()
+        if (mobile && !this.mobileRows.length) {
+          this.loadMobileData()
+        } else if (!mobile && !this.dataSource.length) {
+          // 从手机端切到电脑端时才由 mixin 的 loadData 拉取列表
+          this.loadData()
+        }
       }
       window.addEventListener('resize', this._onResize)
       if (this.isNarrowScreen) this.loadMobileData()
@@ -313,6 +314,14 @@
       if (this._onResize) window.removeEventListener('resize', this._onResize)
     },
     methods: {
+      /** 手机端返回：没有可回退的历史时回到首页，避免点击返回无反应 */
+      onMobileBack () {
+        if (window.history.length > 1) {
+          this.$router.back()
+        } else {
+          this.$router.push('/dashboard/analysis').catch(function () {})
+        }
+      },
       // ==================== 手机端：库存预警 ====================
       /** 加载库存预警商品（手机端一次加载，搜索在前端过滤） */
       loadMobileData () {
@@ -333,6 +342,8 @@
           } else {
             that.$message.warning((res && res.data) || '加载库存预警失败')
           }
+        }).catch(function () {
+          // 请求层已统一提示错误，这里只结束加载状态
         }).finally(function () {
           that.mobileLoading = false
         })
@@ -341,19 +352,6 @@
       isMobileDisabled (item) {
         if (!item) return false
         return item.enabled === false || item.enabled === 0 || item.enabled === '0'
-      },
-      /** 规格展示：规格优先，其次型号 */
-      mobileSpec (item) {
-        if (!item) return ''
-        var parts = []
-        if (item.mstandard) parts.push(item.mstandard)
-        if (item.mmodel && item.mmodel !== item.mstandard) parts.push(item.mmodel)
-        return parts.join(' / ')
-      },
-      /** 缩略图切到后端 mini 接口 */
-      thumbSrc (url) {
-        if (!url) return ''
-        return String(url).replace('/systemConfig/static/', '/systemConfig/static/mini/')
       },
       /** 库存数量展示：整数不带小数 */
       formatNumber (value) {
@@ -633,7 +631,7 @@
     gap: 12px;
     margin-top: 12px;
     padding-top: 10px;
-    border-top: 1px solid #f5f7fa;
+    border-top: 1px solid #eef1f5;
   }
   .sw-card__stock {
     display: flex;

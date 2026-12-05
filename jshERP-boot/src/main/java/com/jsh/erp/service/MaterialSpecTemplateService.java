@@ -127,8 +127,11 @@ public class MaterialSpecTemplateService {
                 JSONObject module = specModules.getJSONObject(i);
                 MaterialSpecTemplate template = new MaterialSpecTemplate();
                 template.setMaterialId(materialId);
-                // 优先使用前端传入的 attributeId，其次通过属性名查找
+                // 规格名已从业务数据结构移除，无属性ID的规格模块不再写入规格模板
                 Long attributeId = module.getLong("attributeId");
+                if (attributeId == null) {
+                    continue;
+                }
                 template.setAttributeId(attributeId);
                 template.setSort(i + 1);
                 template.setDeleteFlag("0");

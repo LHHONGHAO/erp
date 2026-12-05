@@ -35,12 +35,11 @@
         <div class="mca-spec-cards">
           <div v-for="(module, mIndex) in specModules" :key="mIndex" class="mca-spec-card">
             <div class="mca-spec-card-head">
-              <a-input v-model="module.name" class="mca-spec-name" placeholder="请输入规格名" />
-              <div class="mca-spec-card-head-right">
+              <div class="mca-spec-switch">
                 <a-switch size="small" v-model="module.enableImage" />
                 <span class="mca-spec-switch-label">添加规格图片</span>
-                <a-icon type="delete" class="mca-spec-card-del" @click="removeSpecModule(mIndex)" />
               </div>
+              <a-icon type="delete" class="mca-spec-card-del" @click="removeSpecModule(mIndex)" />
             </div>
             <div class="mca-spec-divider"></div>
             <div
@@ -158,7 +157,7 @@
       },
       // 新增一张规格卡片
       addSpecModule() {
-        this.specModules.push({ name: '', enableImage: false, childNames: [] })
+        this.specModules.push({ enableImage: false, childNames: [] })
       },
       removeSpecModule(index) {
         this.specModules.splice(index, 1)
@@ -189,19 +188,9 @@
         this.form.validateFields((err, values) => {
           if (err) return
           const configuredModules = this.specModules.map(item => ({
-            name: (item.name || '').trim(),
             enableImage: !!item.enableImage,
             childNames: (item.childNames || []).map(value => (value || '').trim()).filter(value => !!value)
           }))
-          if (configuredModules.some(item => !item.name)) {
-            this.$message.warning('请填写所有规格名')
-            return
-          }
-          const names = configuredModules.map(item => item.name.toLowerCase())
-          if (new Set(names).size !== names.length) {
-            this.$message.warning('规格名不能重复')
-            return
-          }
           const duplicatedValue = configuredModules.some(item => {
             const values = item.childNames.map(value => value.toLowerCase())
             return new Set(values).size !== values.length
@@ -281,17 +270,11 @@
     gap: 8px;
   }
 
-  /* 添加图片按钮：位于卡片右侧，与卡片标题上下居中对齐 */
-  .mca-spec-card-head-right {
+  /* 规格卡片头部：图片开关在左，删除按钮在右 */
+  .mca-spec-switch {
     display: flex;
     align-items: center;
     gap: 8px;
-    flex: none;
-  }
-
-  .mca-spec-name {
-    flex: 1 1 auto;
-    min-width: 0;
   }
 
   .mca-spec-switch-label {
@@ -377,13 +360,18 @@
     flex: 0 0 80px;
     width: 80px !important;
     max-width: 80px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
     padding-right: 8px;
+    /* 与输入框同高：标题与输入值同一基线 */
+    line-height: 32px;
     text-align: right;
   }
   .mca-page .ant-form-item-label > label {
     color: #333;
     font-size: 16px;
-    line-height: 24px;
+    line-height: 32px;
     white-space: nowrap;
   }
   .mca-page .ant-form-item-control-wrapper {

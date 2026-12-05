@@ -1,7 +1,7 @@
 /**
  * 销售开单表单数据提取模块（唯一数据源）
  *
- * 销售开单页面（RetailSaleOrderList）的字段定义与取值统一走本模块：
+ * 销售开单业务的字段定义与取值统一走本模块：
  * 1. buildRetailSaleAttrs：编辑页「表单数据」按钮、打印预览共用的字段结构
  * 2. extractRetailSaleValues：结算后写入打印快照的字段值
  *

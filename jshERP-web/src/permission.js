@@ -182,7 +182,9 @@ router.beforeEach((to, from, next) => {
           // 立刻渲染，不再等待菜单接口
           applyMenuRoutes(cachedMenuData).then(() => {
             const cachedRedirect = decodeURIComponent(from.query.redirect || to.fullPath)
-            next(cachedRedirect)
+            // 动态路由注册完成后需要重新进入目标页：用 replace 避免在浏览器历史里
+            // 追加一条同地址记录，否则每次刷新都会多一层，返回要按多次才能退出
+            next({ path: cachedRedirect, replace: true })
           })
           // 后台静默刷新菜单与按钮权限，只更新缓存，不打断当前渲染
           store.dispatch('GetPermissionList').then(res => {
@@ -222,7 +224,8 @@ router.beforeEach((to, from, next) => {
             router.addRoutes(store.getters.addRouters)
             // 用 fullPath 保留查询参数，否则首次进入 /xxx?number=yyy 会丢失 query
             const redirect = decodeURIComponent(from.query.redirect || to.fullPath)
-            next(redirect)
+            // 同上：用 replace 重新进入目标页，避免刷新后历史记录重复导致多次返回
+            next({ path: redirect, replace: true })
           })
         })
         .catch(() => {

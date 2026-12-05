@@ -9,7 +9,7 @@ import { replaceReceiptGoodsWithItems, isReceiptItemKey, isReceiptItemHidden } f
 import { fetchLabelTemplates, saveLabelTemplate, deleteLabelTemplate } from './labelTemplateStore'
 import { fetchDeliveryTemplate, saveDeliveryTemplate } from './deliveryNoteTemplateStore'
 import { normalizeEditorData } from './templateEditDataModel'
-import { normalizeSpecBlocks, parseSpecItemKey } from './goodsSpecBlocks'
+import { normalizeSpecBlocks, parseSpecItemKey, isSpecNameKey } from './goodsSpecBlocks'
 import { flattenSpecMapping } from './categorySpec'
 
 /** 元素数据（属性面板结构）：保存模板、还原面板共用同一份结构 */
@@ -25,6 +25,8 @@ function collectSpecBlocks(vm) {
   ;(vm.allAttrs || []).forEach(function(attr) {
     var parsed = parseSpecItemKey(attr.key)
     if (!parsed || parsed.rowNo !== 1) return
+    // 规格名已移除：旧模板里的规格名元素不再参与规格块
+    if (parsed.kind === 'name') return
     var id = String(parsed.categoryId || '') + ':' + parsed.blockNo
     var block = blocks[id]
     if (!block) {
@@ -32,12 +34,10 @@ function collectSpecBlocks(vm) {
       if (parsed.categoryId != null) block.categoryId = String(parsed.categoryId)
       if (attr.categoryName) block.categoryName = attr.categoryName
       if (Array.isArray(attr.categoryMemberIds)) block.categoryMemberIds = attr.categoryMemberIds.slice()
-      if (attr.specSourceName) block.sourceName = attr.specSourceName
       if (Array.isArray(attr.specSourceValues)) block.sourceValues = attr.specSourceValues.slice()
     }
     var text = attr.value == null ? '' : String(attr.value)
-    if (parsed.kind === 'name') block.name = text.replace(/：$/, '')
-    else block.values[parsed.valueNo - 1] = text
+    block.values[parsed.valueNo - 1] = text
   })
   var collected = normalizeSpecBlocks(Object.keys(blocks).map(function(key) { return blocks[key] }))
   if (collected.length) return collected
@@ -152,33 +152,47 @@ function formatRequestError(err) {
  * 模板保存、打印前快照、元素数据保存都走这一处组装。
  * meta: { id, serverId, type, objectType, materialId, categoryId, categoryName }
  */
+/** 过滤对象 key 中的规格名元素（旧模板清理） */
+function withoutSpecNameKeys(map) {
+  var next = {}
+  Object.keys(map || {}).forEach(function(key) {
+    if (!isSpecNameKey(key)) next[key] = map[key]
+  })
+  return next
+}
+
 export function buildTemplateSnapshot(vm, cfg, name, meta, options) {
   var info = meta || {}
   var o = options || {}
   var isDelivery = cfg && cfg.storage === 'deliveryTemplate'
   var specBlocks = collectSpecBlocks(vm)
+  // 规格名已移除：保存前彻底剔除旧模板遗留的规格名元素、样式、标签与隐藏项
+  var selectedAttrs = (vm.selectedAttrs || []).filter(function(key) { return !isSpecNameKey(key) })
+  var allAttrs = (vm.allAttrs || []).filter(function(attr) { return !isSpecNameKey(attr.key) })
+  var attrStyles = withoutSpecNameKeys(vm.attrStyles)
+  var attrLabels = withoutSpecNameKeys(vm.attrLabels)
   // 编辑页关闭的规格名/规格值随模板保存，重开编辑页/打印时保持不显示
   var hiddenItemKeys
   if (!o.skipHidden) {
     hiddenItemKeys = (vm.dynamicItemKeys || []).filter(function(key) {
-      return vm.selectedAttrs.indexOf(key) === -1
+      return selectedAttrs.indexOf(key) === -1 && !isSpecNameKey(key)
     })
   }
   return editorStateToV2({
     name: name,
     provider: vm.provider || vm.businessType || '',
     businessType: vm.provider || vm.businessType || '',
-    selectedAttrs: vm.selectedAttrs.slice(),
-    attrStyles: Object.assign({}, vm.attrStyles),
-    attrLabels: Object.assign({}, vm.attrLabels),
-    allAttrs: vm.allAttrs,
+    selectedAttrs: selectedAttrs,
+    attrStyles: attrStyles,
+    attrLabels: attrLabels,
+    allAttrs: allAttrs,
     goodsFields: vm.goodsFields,
     specBlocks: specBlocks,
     // 规格数据映射表（唯一权威，按类别分组；specBlocks 由它扁平派生）
     specMapping: vm.specMapping || [],
     // 模板是否已建立规格数据映射表（决定打印/预览是否只加载已选规格）
     specMappingReady: vm.specMappingReady === true,
-    editorData: buildEditorData(vm.allAttrs, vm.editorFormTitle, specBlocks),
+    editorData: buildEditorData(allAttrs, vm.editorFormTitle, specBlocks),
     hiddenItemKeys: hiddenItemKeys,
     // 「表单数据」勾选项随模板保存，重开时元素面板仍完整列出
     formDataCheckedKeys: Object.keys(vm.formDataCheckedKeys || {}),
@@ -189,7 +203,9 @@ export function buildTemplateSnapshot(vm, cfg, name, meta, options) {
     maxRowsPerPage: 0,
     repeatHeader: vm.repeatHeader,
     // 分页标签固定每页打印，不参与勾选，不写入勾选列表
-    flowElementKeys: vm.flowElementKeys.filter(function(key) { return key !== 'page_no' })
+    flowElementKeys: (vm.flowElementKeys || []).filter(function(key) {
+      return key !== 'page_no' && !isSpecNameKey(key)
+    })
   }, {
     type: info.type || (isDelivery ? 'delivery' : vm.templateType),
     kind: isDelivery ? 'delivery-note' : null,

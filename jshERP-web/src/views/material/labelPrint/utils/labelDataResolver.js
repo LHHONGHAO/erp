@@ -103,7 +103,8 @@ export function resolveTemplateData(options) {
     delivery: function() { return resolveRemote().then(function(data) { return data || resolveLocal(true) }) },
     label: function() { return resolveRemote().then(function(data) { return data || resolveLocal(false) }) },
     member: function() { return resolveRemote().then(function(data) { return data || resolveLocal(false) }) },
-    address: function() { return resolveRemote().then(function(data) { return data || resolveLocal(false) }) }
+    address: function() { return resolveRemote().then(function(data) { return data || resolveLocal(false) }) },
+    express: function() { return resolveRemote().then(function(data) { return data || resolveLocal(false) }) }
   }
   var adapter = adapters[opts.businessMode]
   return adapter ? adapter() : resolveRemote().then(function(data) {

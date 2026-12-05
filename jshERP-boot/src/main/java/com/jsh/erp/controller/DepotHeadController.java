@@ -282,7 +282,16 @@ public class DepotHeadController extends BaseController {
             beginTime = Tools.parseDayToTime(beginTime, BusinessConstants.DAY_FIRST_TIME);
             endTime = Tools.parseDayToTime(endTime, BusinessConstants.DAY_LAST_TIME);
             List<SaleItemReportVo> list = depotHeadService.findSaleItemList(beginTime, endTime);
+            // 成本合计属于可选项：仅未被「屏蔽库存成本价」授权的角色可见
+            String priceLimit = userService.getRoleTypeByUserId(userService.getUserId(request)).getPriceLimit();
+            boolean showCost = !(StringUtil.isNotEmpty(priceLimit) && priceLimit.contains("7"));
+            if (!showCost) {
+                for (SaleItemReportVo item : list) {
+                    item.setCostPrice(null);
+                }
+            }
             map.put("rows", list);
+            map.put("showCost", showCost);
             res.code = 200;
             res.data = map;
         } catch(Exception e){

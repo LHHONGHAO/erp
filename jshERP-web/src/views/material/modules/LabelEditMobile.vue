@@ -188,29 +188,10 @@
               </div>
             </template>
             <template v-else>
-              <div class="lem-field-stack" v-if="currentSpecBlock.nameKey">
-                <div class="lem-field-head">
-                  <span class="lem-style-label">属性名</span>
-                  <a-switch
-                    size="small"
-                    class="lem-field-switch"
-                    :checked="isAttrSelected(currentSpecBlock.nameKey)"
-                    @change="onSpecVisibleChange(currentSpecBlock.nameKey, $event)"
-                  />
-                </div>
-                <a-input
-                  :value="specNameText"
-                  :disabled="!isAttrSelected(currentSpecBlock.nameKey)"
-                  placeholder="规格名"
-                  class="lem-text-input"
-                  @input="updateSpecName"
-                />
-              </div>
               <!-- 规格块整体排版：折行与文本对齐都在同一个块几何上 -->
               <div class="lem-field-stack">
                 <div class="lem-field-head">
                   <span class="lem-style-label">排版</span>
-                  <a-checkbox :checked="specBlockWrap" @change="onSpecWrapChange">折行</a-checkbox>
                 </div>
                 <a-radio-group :value="specBlockAlign" size="small" @change="onSpecAlignChange">
                   <a-radio-button value="left">左齐</a-radio-button>
@@ -631,17 +612,13 @@
       </div>
       <div class="lem-save-hint">标题保存时作为模板名称；副标题仅调整当前页面顶栏显示</div>
     </a-modal>
-    <!-- 表单数据：标准数据表组件（上方规格选择、下方数据字段选择） -->
+    <!-- 表单数据：标准数据表组件（仅数据字段选择，类别规格按标准配置自动生效） -->
     <label-form-data-sheet
       :visible="formDataVisible"
       :keyword="formDataKeyword"
-      :category-groups="formDataCategoryGroups"
       :field-groups="formDataGroups"
       @update:keyword="formDataKeyword = $event"
-      @toggle-category="toggleFormDataCategory"
-      @toggle-category-expand="toggleFormDataCategoryExpand"
       @toggle-item="toggleFormDataItem"
-      @toggle-key="toggleFormDataKey"
       @toggle-group="toggleFormDataGroup"
       @confirm="confirmFormDataSheet"
       @cancel="closeFormDataSheet"
@@ -666,10 +643,10 @@
   import { queryMaterialCategoryTreeList } from '@/api/api'
   import { computeSpacer, centerScroll, setupLabelScroll, computeFitScale } from '@/utils/label-scroll'
   import { GOODS_TABLE_KEY, GOODS_KEY, GOODS_TABLE_COLUMNS, GOODS_FIELD_OPTIONS, hasGoodsValue, resolveLabelLayout, isGoodsTableKey, isReceiptItemHidden } from '@/views/material/labelPrint/utils/goodsLabelLayout'
-  import { parseSpecItemKey, specNameKey, isSpecItemKey, firstRowForEdit, normalizeSpecBlocks, resolveEditSpecBlocks, buildSpecBlocksFromCategory } from '@/views/material/labelPrint/utils/goodsSpecBlocks'
+  import { parseSpecItemKey, isSpecItemKey, firstRowForEdit, normalizeSpecBlocks, resolveEditSpecBlocks, buildSpecBlocksFromCategory } from '@/views/material/labelPrint/utils/goodsSpecBlocks'
   import { normalizeEditorData } from '@/views/material/labelPrint/utils/templateEditDataModel'
   import { buildSpecBlockItems, resolveSpecBlockLines, SPEC_BLOCK_PAD_X, SPEC_BLOCK_GAP } from '@/views/material/labelPrint/utils/specBlockLayout'
-  import { LABEL_CATEGORY_KEY, LABEL_SPEC_KEY, buildCategorySpecAttrs, normalizeSpecMapping, flattenSpecMapping, specMappingHasSelection } from '@/views/material/labelPrint/utils/categorySpec'
+  import { LABEL_CATEGORY_KEY, LABEL_SPEC_KEY, buildCategorySpecAttrs, normalizeSpecMapping, flattenSpecMapping } from '@/views/material/labelPrint/utils/categorySpec'
   import { buildFormFieldAttrs } from '@/views/material/labelPrint/config/formFields'
   import { saveLabelEditSnapshot, valuesFromAttrs, mergeEditSnapshotForPrint } from '@/views/material/labelPrint/utils/labelEditSnapshot'
   import { PX_PER_MM, fillSeparatorText, resolveSeparatorWidth } from '@/views/material/labelPrint/utils/labelSchema'
@@ -732,6 +709,16 @@
       platformConfigKey: 'address_layout',
       defaultKeys: ['contacts', 'telephone', 'account', 'platform', 'remark', 'address', 'goods', 'goods_table'],
       successMsg: '地址打印模版已保存'
+    },
+    express: {
+      title: '快递单编辑',
+      // 100mm × 150mm 热敏面单（PX_PER_MM = 3.779528）
+      defaultWidth: 378,
+      defaultHeight: 567,
+      storage: 'platformConfig',
+      platformConfigKey: 'express_layout',
+      defaultKeys: ['contacts', 'telephone', 'address', 'remark', 'goods'],
+      successMsg: '快递单模版已保存'
     }
   }
 
@@ -760,7 +747,7 @@
         selectedAttrs: [],
         // 小票单品元素中通过开关关闭（不显示）的 key，打印快照时一并带给预览页
         hiddenItemKeys: [],
-        // 规格块结构（规格名 + 属性值名）：编辑态只显示属性名，由 specMapping 扁平派生
+        // 规格块结构（仅规格值，按 blockNo 定位）：由 specMapping 扁平派生
         specBlocks: [],
         // 规格数据映射表（唯一权威）：该标签从哪个类别读取哪个规格的哪些值
         specMapping: [],
@@ -793,8 +780,6 @@
         formDataVisible: false,
         formDataKeyword: '',
         formDataDraft: {},
-        // 「表单数据」品类折叠状态：key=品类 ID，true=展开
-        formDataExpanded: {},
         // 「表单数据」已勾选的项（元素面板只列这些；画布删除不影响）
         formDataCheckedKeys: {},
         // 入口：'save' 顶栏保存按钮（保存后关闭编辑页）；'settings' 设置按钮（保存后返回编辑页）
@@ -864,7 +849,8 @@
           delivery: [{ value: 'delivery', label: '发货单模板' }],
           receipt: [{ value: 'receipt', label: '小票模板' }],
           member: [{ value: 'member', label: '会员标签模板' }],
-          address: [{ value: 'address', label: '地址打印模板' }]
+          address: [{ value: 'address', label: '地址打印模板' }],
+          express: [{ value: 'express', label: '快递单模板' }]
         }
         return map[this.templateType] || map.label
       },
@@ -928,7 +914,7 @@
       },
       // 标签最终布局（与打印预览、打印数据共用同一函数）
       labelLayout() {
-        // 编辑页按占位排版：普通属性只放属性名，规格项保留规格名/规格值本身
+        // 编辑页按占位排版：普通属性只放属性名，规格项只保留规格值本身
         var self = this
         var values = {}
         this.allAttrs.forEach(function(attr) {
@@ -955,13 +941,13 @@
         return this.labelLayout
       },
       // 元素 key → 编辑页显示文本
-      // 编辑页只显示属性名（含表单标题），不展示业务值；规格块显示规格名与规格值本身
+      // 编辑页只显示属性名（含表单标题），不展示业务值；规格块只显示规格值本身
       displayParts() {
         var self = this
         var map = {}
         this.selectedAttrs.forEach(function(key) {
           var attr = self.allAttrs.find(function(a) { return a.key === key })
-          // 规格名/规格值：规格块自身内容，按真实数据展示
+          // 规格值：规格块自身内容，按真实数据展示
           if (isSpecItemKey(key)) {
             map[key] = { label: '', value: attr && attr.value != null ? String(attr.value) : '' }
             return
@@ -1028,7 +1014,7 @@
         }
       },
       // 按 group 分组展示全部字段（已选中/未选中都列出，勾选式切换）
-      // 规格名 + 其下全部规格值聚合为一个「规格块」条目，一个块只占一项
+      // 同一个规格块下的全部规格值聚合为一个「规格块」条目，一个块只占一项
       attrGroups() {
         var self = this
         var groups = []
@@ -1063,12 +1049,11 @@
           // 品类规格拆为两个独立元素：类别、规格
           var blockId = isCategorySpec
             ? (item.kind === 'value' ? 'cat-spec' : 'cat-name')
-            : item.rowNo + '-' + (item.blockIdentity || item.blockNo)
+            : item.rowNo + '-' + item.blockNo
           var block = blocks[blockId]
           if (!block) {
-            var nameKey = specNameKey(item.rowNo, item.blockNo, item.categoryId, item.blockIdentity)
-            var nameAttr = self.allAttrs.find(function(x) { return x.key === nameKey })
-            var label = nameAttr && nameAttr.value ? String(nameAttr.value).replace(/：$/, '') : '规格块'
+            // 规格名已移除：元素面板统一显示为「规格块」，不再读取属性名
+            var label = '规格块'
             if (isCategorySpec) {
               var labelKey = item.kind === 'value' ? 'catvalue' : 'catlabel'
               var defaultLabel = item.kind === 'value' ? '规格' : '类别'
@@ -1115,7 +1100,7 @@
         var exists = {}
         var push = function(attr) {
           if (!attr || !attr.key || exists[attr.key] || attr.key === 'page_no') return
-          // 类别/规格是归一化元素：品类规格被选中后自动回填元素面板，不作为可选数据字段
+          // 类别/规格是标准化元素：按品类规格标准配置自动生效，不作为可选数据字段
           if (attr.key === LABEL_CATEGORY_KEY || attr.key === LABEL_SPEC_KEY) return
           exists[attr.key] = true
           var label = attr.label
@@ -1138,52 +1123,15 @@
           push(attr)
         })
         buildFormFieldAttrs(this.templateType, { record: this.record, sku: this.sku }).forEach(push)
-
-        // 规格映射项：按全部已保存品类的规格配置列出「品类 → 规格名 → 规格值」，
-        // 勾选结果写入当前标签独立的数据映射表（specMapping），未勾选的不加载业务数据
-        var mappedBlocks = flattenSpecMapping(this.specMapping)
-        this.categorySpecBlocksForRows().forEach(function(block) {
-          var cid = block.categoryId == null ? '' : String(block.categoryId)
-          var name = block.name || '规格'
-          var blockNo = block.blockNo || 1
-          var mapPrefix = '$map:' + cid + ':' + blockNo
-          var saved = mappedBlocks.filter(function(item) {
-            return String(item.categoryId || '') === cid && (item.name || '规格') === name
-          })[0]
-          var savedValues = saved && Array.isArray(saved.values) ? saved.values.map(String) : []
-          var sourceValues = (block.sourceValues || block.values || []).map(String)
-          var valueItems = sourceValues.map(function(value, valueIndex) {
-            return { key: mapPrefix + ':v' + (valueIndex + 1), label: value }
-          })
-          list.push({
-            key: 'mapblock-' + cid + '|' + blockNo,
-            label: name,
-            value: '',
-            group: '品类规格',
-            isSpecBlock: true,
-            isMapping: true,
-            mapped: savedValues.length > 0,
-            categoryId: block.categoryId == null ? null : cid,
-            categoryName: block.categoryName || '',
-            categoryMemberIds: Array.isArray(block.categoryMemberIds) ? block.categoryMemberIds.slice() : [],
-            blockNo: blockNo,
-            blockKeys: [mapPrefix + ':name'].concat(valueItems.map(function(item) { return item.key })),
-            valueItems: valueItems,
-            sourceName: block.sourceName || name,
-            sourceValues: sourceValues,
-            savedValues: savedValues
-          })
-        })
         return list
       },
-      // 「表单数据」分组：普通字段按 group 分组；品类规格由 formDataCategoryGroups 单独渲染
+      // 「表单数据」分组：按字段分组展示
       formDataGroups() {
         var self = this
         var keyword = String(this.formDataKeyword || '').trim().toLowerCase()
         var groups = []
         var map = {}
         this.formDataFieldList.forEach(function(field) {
-          if (field.isSpecBlock) return
           if (keyword) {
             var label = String(field.label || '').toLowerCase()
             var key = String(field.key || '').toLowerCase()
@@ -1217,70 +1165,7 @@
           }
         })
       },
-      // 「表单数据」品类规格：品类一段 → 规格名一行 → 规格值 chips
-      formDataCategoryGroups() {
-        var self = this
-        var keyword = String(this.formDataKeyword || '').trim().toLowerCase()
-        var groups = []
-        var map = {}
-        this.formDataFieldList.forEach(function(field) {
-          if (!field.isSpecBlock) return
-          var categoryName = String(field.categoryName || '未分类品类')
-          var specName = String(field.label || '')
-          var values = (field.valueItems || []).filter(function(item) {
-            if (!keyword) return true
-            if (categoryName.toLowerCase().indexOf(keyword) > -1) return true
-            if (specName.toLowerCase().indexOf(keyword) > -1) return true
-            return String(item.label || '').toLowerCase().indexOf(keyword) > -1
-          })
-          var categoryMatched = !keyword || categoryName.toLowerCase().indexOf(keyword) > -1 ||
-            specName.toLowerCase().indexOf(keyword) > -1
-          if (!values.length && !categoryMatched) return
-          var categoryKey = String(field.categoryId || '') || 'uncategorized'
-          if (!map[categoryKey]) {
-            map[categoryKey] = { key: categoryKey, name: categoryName, keys: [], items: [] }
-            groups.push(map[categoryKey])
-          }
-          var group = map[categoryKey]
-          group.keys = group.keys.concat((field.valueItems || []).map(function(item) { return item.key }))
-          var chipItems = values.map(function(item) {
-            return {
-              key: item.key,
-              label: item.label,
-              checked: !!self.formDataDraft[item.key]
-            }
-          })
-          var blockChecked = (field.valueItems || []).length > 0 &&
-            (field.valueItems || []).every(function(item) { return !!self.formDataDraft[item.key] })
-          var selectedValues = (field.valueItems || []).filter(function(item) { return !!self.formDataDraft[item.key] }).length
-          group.items.push({
-            key: field.key,
-            label: specName,
-            blockNo: field.blockNo,
-            isSpecBlock: true,
-            blockKeys: field.blockKeys,
-            valueItems: chipItems,
-            checked: blockChecked,
-            selectedCount: selectedValues,
-            valueCount: (field.valueItems || []).length
-          })
-        })
-        return groups.map(function(group) {
-          var selectedCount = group.keys.filter(function(key) { return !!self.formDataDraft[key] }).length
-          return {
-            key: group.key,
-            name: group.name,
-            items: group.items,
-            count: group.keys.length,
-            selectedCount: selectedCount,
-            // 折叠列表：搜索时自动展开命中的品类，手动折叠优先
-            expanded: self.formDataExpanded[group.key] === undefined ? !!keyword : !!self.formDataExpanded[group.key],
-            checked: group.keys.length > 0 && selectedCount === group.keys.length,
-            indeterminate: selectedCount > 0 && selectedCount < group.keys.length
-          }
-        })
-      },
-      // 小票规格块：规格名 + N 个规格值，选中块内任一项都按整块展示
+      // 小票规格块：N 个规格值，选中块内任一项都按整块展示
       currentSpecBlock() {
         var key = this.currentAttrKey
         if (!key || !parseSpecItemKey(key)) {
@@ -1292,19 +1177,17 @@
         var rowNo = parsed.rowNo
         var blockNo = parsed.blockNo
         var categoryId = parsed.categoryId
-        var nameKey = specNameKey(rowNo, blockNo, categoryId, parsed.blockIdentity)
-        var hasName = this.allAttrs.some(a => a.key === nameKey)
         var valueKeys = this.allAttrs.filter(function(attr) {
           var item = parseSpecItemKey(attr.key)
           return !!item && item.kind === 'value' && item.rowNo === rowNo && item.blockNo === blockNo && String(item.categoryId || '') === String(categoryId || '') && String(item.blockIdentity || '') === String(parsed.blockIdentity || '')
         }).map(function(attr) { return attr.key })
-        return { nameKey: hasName ? nameKey : '', valueKeys: valueKeys }
+        return { valueKeys: valueKeys }
       },
       // 品类规格统一使用同一个「类别」标签 key
       currentCategoryLabelKey() {
         var block = this.currentSpecBlock
         if (!block) return ''
-        var parsed = parseSpecItemKey(block.nameKey || block.valueKeys[0])
+        var parsed = parseSpecItemKey(block.valueKeys[0])
         if (!parsed || parsed.categoryId == null || parsed.categoryId === '') return ''
         return 'catlabel'
       },
@@ -1318,7 +1201,7 @@
       isCategorySpecBlock() {
         var block = this.currentSpecBlock
         if (!block) return false
-        var parsed = parseSpecItemKey(block.nameKey || block.valueKeys[0])
+        var parsed = parseSpecItemKey(block.valueKeys[0])
         return !!(parsed && parsed.categoryId != null && parsed.categoryId !== '')
       },
       normalizedSpecLabel() {
@@ -1340,12 +1223,11 @@
           if (!item || item.categoryId == null || item.categoryId === '') return
           var id = String(item.categoryId)
           if (!map[id]) {
-            map[id] = { id: id, keys: [], nameKeys: [], valueKeys: [] }
+            map[id] = { id: id, keys: [], valueKeys: [] }
             order.push(id)
           }
           map[id].keys.push(key)
-          if (item.kind === 'name') map[id].nameKeys.push(key)
-          else map[id].valueKeys.push(key)
+          if (item.kind === 'value') map[id].valueKeys.push(key)
         })
         return order.map(function(id) {
           var group = map[id]
@@ -1354,7 +1236,7 @@
           group.labelKey = labelKey
           // 四件套 / 三件套等全部品类归一化为通用「类别」，可在属性面板改写
           group.label = saved != null && saved !== '' ? String(saved) : '类别'
-          group.anchorKey = group.nameKeys[0] || group.keys[0]
+          group.anchorKey = group.keys[0]
           return group
         })
       },
@@ -1363,18 +1245,15 @@
         var groups = this.categorySpecGroups
         if (!groups.length) return null
         var keys = []
-        var nameKeys = []
         var valueKeys = []
         groups.forEach(function(group) {
           keys = keys.concat(group.keys)
-          nameKeys = nameKeys.concat(group.nameKeys)
           valueKeys = valueKeys.concat(group.valueKeys)
         })
         var savedValueLabel = Object.prototype.hasOwnProperty.call(this.attrLabels, 'catvalue') ? this.attrLabels.catvalue : null
         return {
           id: 'all',
           keys: keys,
-          nameKeys: nameKeys,
           valueKeys: valueKeys,
           anchorKey: groups[0].anchorKey,
           labelKey: 'catlabel',
@@ -1388,10 +1267,8 @@
         var labelWidth = this.labelWidth || 320
         var lastRight = 0
         var lastBottom = 0
-        // 小票不展示品类名
-        var showCategory = this.templateType !== 'receipt'
         var views = []
-        var pushView = function(anchorKey, nameKey, keys, items, flow) {
+        var pushView = function(anchorKey, keys, items, flow) {
           var anchorStyle = self.attrStyles[anchorKey] || {}
           var layout = resolveSpecBlockLines({
             items: items,
@@ -1426,7 +1303,6 @@
           views.push({
             id: 'view-' + anchorKey,
             anchorKey: anchorKey,
-            nameKey: nameKey,
             keys: keys,
             active: keys.some(function(key) { return self.selectedKeys.indexOf(key) > -1 }),
             items: items,
@@ -1448,19 +1324,9 @@
             }
           })
         }
-        // 归一化：类别、规格拆成两个独立元素，可分别选中与定位
+        // 归一化：类别作为独立标准元素渲染，这里只呈现「规格」块
         var normalized = this.normalizedCategorySpecGroup
         if (normalized) {
-          if (showCategory) {
-            var categoryItems = buildSpecBlockItems({
-              categoryText: normalized.label,
-              nameText: '',
-              namePlaceholder: '',
-              nameWrap: false,
-              values: []
-            })
-            pushView(normalized.nameKeys[0] || '', normalized.nameKeys[0] || '', normalized.nameKeys, categoryItems, false)
-          }
           var specItems = buildSpecBlockItems({
             categoryText: '',
             nameText: '',
@@ -1468,15 +1334,15 @@
             nameWrap: false,
             values: [{ key: 'normalized', text: normalized.valueLabel }]
           })
-          pushView(normalized.valueKeys[0] || normalized.anchorKey, normalized.valueKeys[0] || '', normalized.valueKeys, specItems, false)
+          pushView(normalized.valueKeys[0] || normalized.anchorKey, normalized.valueKeys, specItems, false)
         }
-        // 旧模板中无品类的规格块：沿用原「属性名 + 值」渲染
+        // 无品类的规格块：规格名已移除，只渲染规格值
         var blocks = {}
         var order = []
         this.selectedAttrs.forEach(function(key) {
           var item = parseSpecItemKey(key)
-          if (!item || (item.categoryId != null && item.categoryId !== '')) return
-          var id = item.rowNo + '-' + (item.blockIdentity || item.blockNo)
+          if (!item || item.kind !== 'value' || (item.categoryId != null && item.categoryId !== '')) return
+          var id = item.rowNo + '-' + item.blockNo
           if (!blocks[id]) {
             blocks[id] = { id: id, keys: [] }
             order.push(id)
@@ -1485,46 +1351,29 @@
         })
         order.forEach(function(id) {
           var block = blocks[id]
-          var parsed = parseSpecItemKey(block.keys[0])
-          var nameKey = specNameKey(parsed.rowNo, parsed.blockNo)
-          var nameAttr = self.allAttrs.find(function(a) { return a.key === nameKey })
-          var hasName = block.keys.indexOf(nameKey) > -1
-          var nameText = ''
-          if (nameAttr && hasName) {
-            var savedName = Object.prototype.hasOwnProperty.call(self.attrLabels, nameKey) ? self.attrLabels[nameKey] : null
-            nameText = String(savedName != null && savedName !== ''
-              ? savedName
-              : (nameAttr.value || nameAttr.label || '')).replace(/：$/, '').trim()
-          }
-          var namePlaceholder = ''
-          if (!nameText && hasName) {
-            namePlaceholder = String((nameAttr && (nameAttr.specSourceName || nameAttr.label)) || '').trim() || '规格'
-          }
-          var anchorKey = nameAttr ? nameKey : block.keys[0]
-          var anchorStyle = self.attrStyles[anchorKey] || {}
+          var anchorKey = block.keys[0]
           var values = []
           block.keys.forEach(function(key) {
-            if (key === nameKey) return
             var attr = self.allAttrs.find(function(a) { return a.key === key })
             values.push({ key: key, text: attr ? attr.value : '' })
           })
+          if (!values.length) return
           var items = buildSpecBlockItems({
-            nameKey: nameKey,
-            nameText: nameText ? nameText + '：' : '',
-            namePlaceholder: namePlaceholder,
-            nameWrap: !!anchorStyle.specWrap,
+            nameKey: '',
+            nameText: '',
+            namePlaceholder: '',
+            nameWrap: false,
             values: values
           })
-          pushView(anchorKey, nameKey, block.keys, items, true)
+          pushView(anchorKey, block.keys, items, true)
         })
         return views
       },
-      // 规格块几何所在的锚点：优先属性名（名称关闭时位置仍由名称锚点保存）
+      // 规格块几何所在锚点：规格名已移除，统一使用块内第一个规格值元素
       specBlockStyleKey() {
         var block = this.currentSpecBlock
         if (!block) return ''
-        if (block.nameKey && this.allAttrs.some(a => a.key === block.nameKey)) return block.nameKey
-        return block.valueKeys.find(key => !!this.attrStyles[key]) || ''
+        return block.valueKeys.find(key => !!this.attrStyles[key]) || block.valueKeys[0] || ''
       },
       // 锚点还没有样式时，用块内首个已有样式兜底，保证写样式不丢位置
       specBlockFallbackStyle() {
@@ -1541,31 +1390,16 @@
         })
         return found
       },
-      specBlockWrap() {
-        var key = this.specBlockStyleKey
-        return !!(key && this.attrStyles[key] && this.attrStyles[key].specWrap)
-      },
       specBlockAlign() {
         var key = this.specBlockStyleKey
         var align = key && this.attrStyles[key] ? this.attrStyles[key].textAlign : ''
         return align === 'center' || align === 'right' ? align : 'left'
       },
-      specNameText() {
-        var block = this.currentSpecBlock
-        if (!block || !block.nameKey) return ''
-        // 面板输入以已保存的属性名为准，空值即空（界面按浅灰占位显示）
-        if (Object.prototype.hasOwnProperty.call(this.attrLabels, block.nameKey)) {
-          return String(this.attrLabels[block.nameKey] == null ? '' : this.attrLabels[block.nameKey]).replace(/：$/, '')
-        }
-        var attr = this.allAttrs.find(a => a.key === block.nameKey)
-        return attr ? String(attr.value || attr.label || '').replace(/：$/, '') : ''
-      },
-      // 规格块内已显示的元素（属性名 + 各规格值），字体样式同时作用于它们
+      // 规格块内已显示的规格值，字体样式同时作用于它们
       specBlockKeys() {
         var block = this.currentSpecBlock
         if (!block) return []
         var keys = []
-        if (block.nameKey && this.isAttrSelected(block.nameKey)) keys.push(block.nameKey)
         block.valueKeys.forEach(key => {
           if (this.isAttrSelected(key)) keys.push(key)
         })
@@ -1695,7 +1529,7 @@
         Promise.resolve(loaded).then(function() {
           self.initProvider(context)
           // 小票规格块来自商品品类设置：先取到品类配置，再按规格块拆分商品元素
-          if ((self.templateType === 'receipt' || self.templateType === 'label' || self.templateType === 'address') && !self.categoryTree.length) {
+          if ((self.templateType === 'receipt' || self.templateType === 'label' || self.templateType === 'address' || self.templateType === 'express') && !self.categoryTree.length) {
             self.loadCategoryTree().then(function() {
               self.applyCategoryEditElements()
             }, function() {
@@ -1750,7 +1584,7 @@
           this.fitLabelAfterLoad()
           return
         }
-        if (this.templateType !== 'label' && this.templateType !== 'address') return
+        if (this.templateType !== 'label' && this.templateType !== 'address' && this.templateType !== 'express') return
         // 类别 / 规格为标准表单元素：品类没有规格配置时也进入字段清单与元素面板
         // 已建立数据映射表时以映射表为准（只加载已选规格）；未建立时按品类配置展示
         if (this.specMappingReady) {
@@ -1868,44 +1702,6 @@
         this.dynamicItemKeys = (this.dynamicItemKeys || []).filter(function(key) { return keys.indexOf(key) === -1 })
         keys.forEach(function(key) { self.$delete(self.formDataCheckedKeys, key) })
         if (keys.indexOf(this.currentAttrKey) > -1) this.currentAttrKey = null
-      },
-      /**
-       * 表单数据确定后归一化回填元素面板：
-       * 数据映射表有条目 → 「类别」「规格」两个元素进入面板；映射表为空 → 移除
-       */
-      applySpecPanelSelection() {
-        var self = this
-        var keys = [LABEL_CATEGORY_KEY, LABEL_SPEC_KEY]
-        if (!specMappingHasSelection(this.specMapping)) {
-          this.removeCategorySpecElements()
-          return
-        }
-        buildCategorySpecAttrs().forEach(function(def) {
-          var exist = self.allAttrs.filter(function(attr) { return attr.key === def.key })[0]
-          if (!exist) self.allAttrs.push(def)
-          if (self.selectedAttrs.indexOf(def.key) === -1) self.selectedAttrs.push(def.key)
-          self.hiddenItemKeys = self.hiddenItemKeys.filter(function(key) { return key !== def.key })
-          self.$set(self.formDataCheckedKeys, def.key, true)
-          if (self.attrLabels[def.key] === undefined) self.$set(self.attrLabels, def.key, def.value)
-          if (!self.attrStyles[def.key]) {
-            var y = 10
-            self.selectedAttrs.forEach(function(key) {
-              if (keys.indexOf(key) > -1) return
-              var style = self.attrStyles[key] || {}
-              y = Math.max(y, (style.y || 0) + (style.height || 20) + 6)
-            })
-            self.$set(self.attrStyles, def.key, {
-              x: 20, y: y, width: Math.max(90, self.labelWidth - 40), height: 0,
-              fontSize: 12, fontWeight: 'normal', letterSpacing: 0, lineHeight: 1.3, textAlign: 'left'
-            })
-          }
-        })
-        var dynamic = (this.dynamicItemKeys || []).slice()
-        keys.forEach(function(key) {
-          if (dynamic.indexOf(key) === -1) dynamic.push(key)
-        })
-        this.dynamicItemKeys = dynamic
-        this.fitLabelAfterLoad()
       },
       editGoodsRow() {
         return { name: '商品名称', qty: '数量', price: '单价', amount: '金额' }
@@ -2593,7 +2389,7 @@
         this.removeElementCore(key)
         this.pushSnapshot()
       },
-      // 规格块整块删除：移除属性名 + 全部规格值，与单项删除行为一致
+      // 规格块整块删除：移除全部规格值，与单项删除行为一致
       removeSpecBlock(frame) {
         var self = this
         var keys = (frame && frame.keys) || []
@@ -2626,7 +2422,7 @@
       isAttrSelected(key) {
         return !!key && this.selectedAttrs.indexOf(key) > -1
       },
-      // 是否为规格块内的元素（属性名或规格值）
+      // 是否为规格块内的元素（规格值）
       isSpecAttrKey(key) {
         return !!parseSpecItemKey(key)
       },
@@ -2670,7 +2466,7 @@
           if (self.isAttrSelected(key) !== visible) self.setAttrVisible(key, visible)
         })
       },
-      // 规格名/规格值开关：只控制是否参与标签渲染，保留原位置与字号，关闭后可再次打开
+      // 规格值开关：只控制是否参与标签渲染，保留原位置与字号，关闭后可再次打开
       onSpecVisibleChange(key, checked) {
         this.setAttrVisible(key, !!checked)
       },
@@ -2700,14 +2496,10 @@
       // ===== 表单数据弹层 =====
       // 勾选状态以草稿为准，确定后才写回画布
       isFormDataChecked(field) {
-        if (!field) return false
-        var keys = field.isSpecBlock ? (field.blockKeys || []) : [field.key]
-        if (!keys.length) return false
-        var self = this
-        return keys.every(function(key) { return !!self.formDataDraft[key] })
+        if (!field || !field.key) return false
+        return !!this.formDataDraft[field.key]
       },
       formDataValueText(field) {
-        if (field.isSpecBlock) return (field.blockKeys ? field.blockKeys.length : 0) + ' 项'
         return field.value == null ? '' : String(field.value)
       },
       openFormDataSheet() {
@@ -2715,38 +2507,12 @@
         var draft = {}
         var checkedKeys = this.formDataCheckedKeys || {}
         this.formDataFieldList.forEach(function(field) {
-          var keys = field.isSpecBlock ? (field.blockKeys || []) : [field.key]
-          keys.forEach(function(key) {
-            // 以「表单数据」勾选态为准，画布上删除过的项仍保持勾选
-            self.$set(draft, key, !!checkedKeys[key] || self.selectedAttrs.indexOf(key) > -1)
-          })
-        })
-        // 映射表规格：规格名按是否已建立映射勾选，规格值按映射表逐项勾选
-        this.formDataFieldList.forEach(function(field) {
-          if (!field.isMapping) return
-          var keys = field.blockKeys || []
-          if (keys.length) self.$set(draft, keys[0], !!field.mapped)
-          var savedValues = Array.isArray(field.savedValues) ? field.savedValues : []
-          ;(field.valueItems || []).forEach(function(item) {
-            self.$set(draft, item.key, savedValues.indexOf(String(item.label)) > -1)
-          })
+          // 以「表单数据」勾选态为准，画布上删除过的项仍保持勾选
+          self.$set(draft, field.key, !!checkedKeys[field.key] || self.selectedAttrs.indexOf(field.key) > -1)
         })
         this.formDataDraft = draft
         this.formDataKeyword = ''
-        // 折叠列表默认展开已选规格的品类，其余收起
-        var expanded = {}
-        this.formDataFieldList.forEach(function(field) {
-          if (!field.isMapping || !field.mapped) return
-          expanded[String(field.categoryId || '') || 'uncategorized'] = true
-        })
-        this.formDataExpanded = expanded
         this.formDataVisible = true
-      },
-      // 品类折叠 / 展开
-      toggleFormDataCategoryExpand(key) {
-        if (!key) return
-        var expanded = this.formDataExpanded[key] === undefined ? !!this.formDataKeyword : !!this.formDataExpanded[key]
-        this.$set(this.formDataExpanded, key, !expanded)
       },
       closeFormDataSheet() {
         this.formDataVisible = false
@@ -2754,34 +2520,16 @@
         this.formDataKeyword = ''
       },
       toggleFormDataItem(item) {
-        if (!item) return
-        var next = !this.isFormDataChecked(item)
-        var keys = item.isSpecBlock ? (item.blockKeys || []) : [item.key]
-        var self = this
-        keys.forEach(function(key) { self.$set(self.formDataDraft, key, next) })
+        if (!item || !item.key) return
+        this.$set(this.formDataDraft, item.key, !this.isFormDataChecked(item))
       },
       toggleFormDataGroup(group) {
         if (!group) return
         var next = !group.checked
         var self = this
         group.items.forEach(function(item) {
-          var keys = item.isSpecBlock ? (item.blockKeys || []) : [item.key]
-          keys.forEach(function(key) { self.$set(self.formDataDraft, key, next) })
+          self.$set(self.formDataDraft, item.key, next)
         })
-      },
-      // 品类整段勾选/取消（规格名 + 全部规格值）
-      toggleFormDataCategory(group) {
-        if (!group) return
-        var next = !group.checked
-        var self = this
-        group.items.forEach(function(item) {
-          ;(item.blockKeys || []).forEach(function(key) { self.$set(self.formDataDraft, key, next) })
-        })
-      },
-      // 单个规格值 chips 勾选/取消
-      toggleFormDataKey(key) {
-        if (!key) return
-        this.$set(this.formDataDraft, key, !this.formDataDraft[key])
       },
       // 确定：普通字段按「新增默认位置 / 移除并清理样式」写回，规格块整块显示/隐藏且保留样式
       confirmFormDataSheet() {
@@ -2817,8 +2565,6 @@
           self.removeElementCore(key)
         }
         this.formDataFieldList.forEach(function(field) {
-          // 映射表规格只更新数据映射表，不写画布元素
-          if (field.isMapping) return
           var checked = self.isFormDataChecked(field)
           var selected = self.selectedAttrs.indexOf(field.key) > -1
           if (checked === selected) return
@@ -2828,64 +2574,11 @@
         })
         // 「表单数据」勾选态固化：元素面板按它列出，画布删除不影响
         this.formDataFieldList.forEach(function(field) {
-          // 规格映射项只写入映射表，不进入元素面板勾选键
-          if (field.isMapping) return
-          var keys = field.isSpecBlock ? (field.blockKeys || []) : [field.key]
-          keys.forEach(function(key) {
-            if (self.formDataDraft[key]) self.$set(self.formDataCheckedKeys, key, true)
-            else self.$delete(self.formDataCheckedKeys, key)
-          })
+          if (self.formDataDraft[field.key]) self.$set(self.formDataCheckedKeys, field.key, true)
+          else self.$delete(self.formDataCheckedKeys, field.key)
         })
-        // 规格选择结果写入数据映射表（品类 / 规格名 / 规格值），预览与打印统一按映射表取值
-        var prevMapping = JSON.stringify(this.specMapping)
-        this.syncSpecMappingFromSheet()
-        if (JSON.stringify(this.specMapping) !== prevMapping) changed = true
-        this.specMappingReady = true
-        // 确定后按选择回填元素面板：所有规格只归一化为「类别」「规格」两个元素
-        this.applySpecPanelSelection()
         if (changed) this.pushSnapshot()
         this.closeFormDataSheet()
-      },
-      /**
-       * 把「表单数据」勾选的规格值写入当前标签的数据映射表（specMapping）
-       * 结构：按类别分组，记录该标签从哪个类别读取哪个规格的哪些值；
-       * specBlocks 仅由映射表扁平派生，不再单独维护。
-       */
-      syncSpecMappingFromSheet() {
-        var self = this
-        var mapping = []
-        this.formDataFieldList.forEach(function(field) {
-          if (!field.isMapping) return
-          var values = (field.valueItems || [])
-            .filter(function(value) { return !!self.formDataDraft[value.key] })
-            .map(function(value) { return value.label })
-          if (!values.length) return
-          mapping.push({
-            categoryId: field.categoryId,
-            categoryName: field.categoryName,
-            memberIds: field.categoryMemberIds || [],
-            specs: [{
-              // 规格名统一使用品类配置名，便于打印时按商品行的规格名精确取值
-              name: field.sourceName || field.label,
-              values: values,
-              sourceName: field.sourceName || field.label,
-              sourceValues: field.sourceValues || values
-            }]
-          })
-        })
-        this.specMapping = normalizeSpecMapping(mapping)
-        this.specBlocks = normalizeSpecBlocks(flattenSpecMapping(this.specMapping))
-      },
-      updateSpecName(e) {
-        var block = this.currentSpecBlock
-        if (!block || !block.nameKey) return
-        var val = typeof e === 'string' ? e : (e && e.target ? e.target.value : e)
-        var clean = String(val || '').replace(/：$/, '')
-        var attr = this.allAttrs.find(a => a.key === block.nameKey)
-        if (attr) attr.value = clean ? clean + '：' : ''
-        // 属性名同时写入标签映射：重新打开模板时按它还原显示名，空值按浅灰占位显示
-        this.$set(this.attrLabels, block.nameKey, clean)
-        this.pushSnapshot()
       },
       // 类别：品类规格统一显示为通用「类别」，此处可改写
       updateCategoryLabel(e) {
@@ -2900,11 +2593,6 @@
         var val = typeof e === 'string' ? e : (e && e.target ? e.target.value : e)
         this.$set(this.attrLabels, 'catvalue', String(val == null ? '' : val))
         this.pushSnapshot()
-      },
-      // 折行：勾选后该属性名后面的属性值整体换到下一行
-      onSpecWrapChange(e) {
-        var checked = e && e.target ? !!e.target.checked : !!e
-        this.setSpecBlockStyle('specWrap', checked)
       },
       // 对齐：整块文本按左齐/居中/右齐显示在边框范围内
       onSpecAlignChange(e) {
@@ -2932,7 +2620,7 @@
         var attr = this.allAttrs.find(a => a.key === key)
         if (attr) attr.value = val
       },
-      // 字体类字段作用于规格块的属性名 + 全部规格值；位置/尺寸只作用于当前元素
+      // 字体类字段作用于规格块的全部规格值；位置/尺寸只作用于当前元素
       styleTargets(field) {
         var fontFields = { fontSize: 1, fontWeight: 1, letterSpacing: 1, lineHeight: 1 }
         if (fontFields[field] && this.specBlockKeys.length > 1) return this.specBlockKeys
@@ -3508,9 +3196,7 @@
               categoryName: group.name,
               categoryMemberIds: group.memberIds,
               blockNo: blockNo,
-              name: savedBlock && savedBlock.name ? savedBlock.name : block.name,
               values: savedBlock && savedBlock.values && savedBlock.values.length ? savedBlock.values.slice() : block.values.slice(),
-              sourceName: block.name,
               sourceValues: block.values.slice()
             })
           })
@@ -3521,10 +3207,8 @@
       savedSpecBlockSlots() {
         return normalizeSpecBlocks(this.specBlocks).map(function(block, index) {
           var item = {
-            name: block.name,
             values: block.values.slice(),
             blockNo: Number(block.blockNo) || index + 1,
-            sourceName: block.sourceName || block.name,
             sourceValues: (block.sourceValues || block.values).slice()
           }
           if (block.categoryId != null) item.categoryId = String(block.categoryId)
@@ -4229,7 +3913,7 @@
   margin-bottom: 6px;
 }
 
-/* 规格块：属性名/属性值逐项开关 */
+/* 规格块：规格值逐项开关 */
 
 /* 属性名 / 属性值：标题一行，输入框换行整行显示 */
 .lem-field-stack {

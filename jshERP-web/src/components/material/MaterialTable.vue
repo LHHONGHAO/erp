@@ -57,9 +57,7 @@
     <mobile-product-card
       v-for="(row, rowIndex) in mobileList"
       :key="row.skuRowKey || row.id"
-      :name="row.name"
-      :img-url="resolveImg(row)"
-      :specs="mobileSpecLines(row)"
+      :item="row"
       :items="mobileInfoItems(row)"
       :price="row.commodityDecimal"
       :alt="rowIndex % 2 === 1">
@@ -367,28 +365,6 @@
       },
       resolveSpec(record) {
         return getSpecDisplay(record)
-      },
-      /**
-       * 手机端规格展示：每个规格属性一行，值只取第一个（多值以 / 分隔）
-       * 与「添加商品」弹层的展示保持一致
-       */
-      mobileSpecLines(record) {
-        const lines = []
-        String(this.resolveSpec(record) || '').split('\n').forEach(function(line) {
-          const text = line.trim()
-          if (!text) return
-          let label = ''
-          let value = text
-          const idx = text.search(/[：:]/)
-          if (idx > -1) {
-            label = text.slice(0, idx).trim()
-            value = text.slice(idx + 1).trim()
-          }
-          value = value.split('/')[0].trim()
-          if (!value) return
-          lines.push({ label: label, value: value })
-        })
-        return lines
       },
       /** 标准卡片信息行：库存（零售价已移到名称行右侧） */
       mobileInfoItems(record) {

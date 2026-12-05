@@ -318,8 +318,19 @@ public class ComboService {
             }
             String comboKey = truncate(skuJson.getString("key"), 500);
             String skuName = truncate(skuJson.getString("name"), 255);
-            String specSummary = truncate(skuJson.getString("spec"), 500);
             String headImage = truncate(skuJson.getString("headImage"), 1000);
+            // 套餐规格约定：按组合顺序，第 N 个组合商品的规格串 → 规格N
+            JSONArray specValues = skuJson.getJSONArray("specs");
+            String specSummary;
+            String specJsonStr;
+            if (specValues != null && !specValues.isEmpty()) {
+                specSummary = truncate(joinSpecSummary(specValues), 500);
+                specJsonStr = buildSpecJson(specValues);
+            } else {
+                // 兼容旧客户端：仅传单个 spec 时按一条「规格」保存
+                specSummary = truncate(skuJson.getString("spec"), 500);
+                specJsonStr = buildSpecJson(specSummary);
+            }
             String skuCode = truncate(skuJson.getString("code"), 50);
             if (skuCode == null || skuCode.trim().isEmpty()) {
                 skuCode = "TC" + id + "-" + (i + 1);
@@ -333,7 +344,7 @@ public class ComboService {
             skuRow.setSpuId(materialId);
             skuRow.setSkuCode(skuCode);
             skuRow.setSkuName(skuName == null ? name : skuName);
-            skuRow.setSpecJson(buildSpecJson(specSummary));
+            skuRow.setSpecJson(specJsonStr);
             skuRow.setSpecSummary(specSummary == null ? "" : specSummary);
             skuRow.setCommodityDecimal(price);
             skuRow.setImageUrl(truncate(headImage, 500));
@@ -446,11 +457,49 @@ public class ComboService {
         JSONArray arr = new JSONArray();
         if (specSummary != null && !specSummary.trim().isEmpty()) {
             JSONObject spec = new JSONObject();
-            spec.put("name", "规格");
+            spec.put("combo", true);
             spec.put("value", specSummary);
             arr.add(spec);
         }
         return arr.toJSONString();
+    }
+
+    /**
+     * 套餐规格：按组合顺序生成带 combo 标记的规格值（不再写规格名）
+     */
+    private String buildSpecJson(JSONArray specValues) {
+        JSONArray arr = new JSONArray();
+        if (specValues != null) {
+            for (int i = 0; i < specValues.size(); i++) {
+                String value = specValues.getString(i);
+                if (value == null || value.trim().isEmpty()) {
+                    value = "默认规格";
+                }
+                JSONObject spec = new JSONObject();
+                spec.put("combo", true);
+                spec.put("value", value.trim());
+                arr.add(spec);
+            }
+        }
+        return arr.toJSONString();
+    }
+
+    /** 规格摘要：各组合商品规格串用分号拼接，便于按规格搜索 */
+    private String joinSpecSummary(JSONArray specValues) {
+        StringBuilder sb = new StringBuilder();
+        if (specValues != null) {
+            for (int i = 0; i < specValues.size(); i++) {
+                String value = specValues.getString(i);
+                if (value == null || value.trim().isEmpty()) {
+                    continue;
+                }
+                if (sb.length() > 0) {
+                    sb.append(";");
+                }
+                sb.append(value.trim());
+            }
+        }
+        return sb.toString();
     }
 
     private BigDecimal toBigDecimal(Object value) {

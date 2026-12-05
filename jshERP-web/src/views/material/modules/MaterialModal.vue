@@ -164,20 +164,7 @@
               <div v-for="(module, mIndex) in specModules" :key="mIndex" class="spec-module">
                 <!-- 头部：规格名称 + 图片开关 + 删除 -->
                 <div class="spec-header">
-                  <span v-if="specLocked" class="spec-header-name">{{ module.name }}</span>
-                  <a-select v-else
-                    v-model="module.name"
-                    showSearch
-                    allowClear
-                    placeholder="请选择"
-                    style="width: 220px;"
-                    optionFilterProp="children"
-                    :disabled="specLocked"
-                    @change="onSpecNameChange(mIndex)">
-                    <a-select-option v-for="attr in materialAttributeList" :key="attr.value" :value="attr.name">
-                      {{ attr.name }}
-                    </a-select-option>
-                  </a-select>
+                  <span class="spec-header-name">规格{{ mIndex + 1 }}</span>
                   <div class="spec-header-right">
                     <a-switch
                       size="small"
@@ -219,7 +206,7 @@
                         <!-- 图片方块（开启图片时显示）：点击直接选择图片上传 -->
                         <div v-if="module.enableImage" class="spec-value-img-upload" @click="openSpecImageExtract(mIndex, vIndex)">
                           <div v-if="val.image" class="spec-value-img-preview">
-                            <img :src="getFileAccessHttpUrl(val.image)" />
+                            <img :src="getSkuImgUrl(val.image)" />
                           </div>
                           <div v-else class="spec-value-img-trigger">
                             <a-icon type="plus" style="font-size: 16px; color: #999;" />
@@ -245,7 +232,7 @@
                           <!-- 图片方块：紧跟在第一行子规格输入框右侧 -->
                           <div v-if="childIndex === 0 && module.enableImage" class="spec-value-img-upload" @click="openSpecImageExtract(mIndex, vIndex)">
                             <div v-if="val.image" class="spec-value-img-preview">
-                              <img :src="getFileAccessHttpUrl(val.image)" />
+                              <img :src="getSkuImgUrl(val.image)" />
                             </div>
                             <div v-else class="spec-value-img-trigger">
                               <a-icon type="plus" style="font-size: 16px; color: #999;" />
@@ -314,9 +301,7 @@
                 <mobile-product-card
                   v-for="(card, cardIndex) in skuSummaryCards"
                   :key="cardIndex"
-                  :name="card.name"
-                  :img-url="card.imgUrl"
-                  :specs="card.specs"
+                  :item="card"
                   :price="card.price" />
               </div>
             </div>
@@ -343,11 +328,11 @@
                             :class="{ active: selectedSpecFilter === mIndex }"
                             @click="selectedSpecFilter = mIndex">
                             <a-checkbox
-                              :checked="isSpecAllSelected(module)"
-                              :indeterminate="isSpecIndeterminate(module)"
-                              @change="toggleAllSpecValues(module, $event)"
+                              :checked="isSpecAllSelected(mIndex)"
+                              :indeterminate="isSpecIndeterminate(mIndex)"
+                              @change="toggleAllSpecValues(mIndex, $event)"
                               @click.stop.native />
-                            <span class="spec-filter-left-name">{{ module.name || ('规格' + (mIndex + 1)) }}</span>
+                            <span class="spec-filter-left-name">规格{{ mIndex + 1 }}</span>
                             <a-icon type="right" class="spec-filter-left-arrow" />
                           </div>
                           <div v-if="specModules.length === 0" style="color: #999; padding: 12px;">请先添加规格</div>
@@ -357,8 +342,8 @@
                             <a-checkbox
                               v-for="(val, vIndex) in specModules[selectedSpecFilter].values"
                               :key="vIndex"
-                              :checked="isSpecValueSelected(specModules[selectedSpecFilter].name, val.text)"
-                              @change="toggleSpecValue(specModules[selectedSpecFilter].name, val.text, $event)"
+                              :checked="isSpecValueSelected(selectedSpecFilter, val.text)"
+                              @change="toggleSpecValue(selectedSpecFilter, val.text, $event)"
                               class="spec-filter-value-item">
                               {{ val.text }}
                             </a-checkbox>
@@ -549,21 +534,20 @@
           </div>
           <template v-for="group in specImageGroups">
             <a-divider :key="'spec-' + group.index" orientation="left" style="margin:8px 0 6px;font-size:13px">规格值</a-divider>
-            <div v-for="(dim, dIndex) in group.dimensions" :key="group.index + '-' + dIndex + '-' + dim.name" class="agg-dim">
+            <div v-for="(dim, dIndex) in group.dimensions" :key="group.index + '-' + dIndex" class="agg-dim">
               <div class="agg-dim-name">
-                <span class="agg-dim-title">规格名：</span>
-                <span>{{ dim.name || '未命名规格' }}</span>
+                <span class="agg-dim-title">规格{{ dIndex + 1 }}</span>
                 <a-button size="small" type="link" icon="delete" style="margin-left:auto;padding:0" @click="group.dimensions.splice(dIndex, 1)" />
               </div>
               <div class="agg-values">
                 <div class="agg-value">
                   <div v-if="!(dim.childNames || []).length" class="agg-value-row">
                     <span class="agg-value-label">规格值：</span>
-                    <a-input v-model="dim.value" size="small" :placeholder="dim.name"
+                    <a-input v-model="dim.value" size="small" placeholder="请输入规格值"
                              @change="markAggregateSpecCorrected(dim)"
                              @focus="setAggFocus({ type: 'dim', groupIndex: group.index, dimName: dim.name })" />
                     <div v-if="dim.enableImage" class="agg-spec-img-upload" @click="openAggSpecImage(dim)">
-                      <img v-if="dim.image" :src="getFileAccessHttpUrl(dim.image)" />
+                      <img v-if="dim.image" :src="getSkuImgUrl(dim.image)" />
                       <a-icon v-else type="plus" />
                     </div>
                     <a-icon type="close" class="agg-row-close" @click="clearSpecValue(group, dim, null)" />
@@ -574,7 +558,7 @@
                              @change="markAggregateChildCorrected(dim, child)"
                              @focus="setAggFocus({ type: 'child', groupIndex: group.index, dimName: dim.name, child: child })" />
                     <div v-if="childIndex === 0 && dim.enableImage" class="agg-spec-img-upload" @click="openAggSpecImage(dim)">
-                      <img v-if="dim.image" :src="getFileAccessHttpUrl(dim.image)" />
+                      <img v-if="dim.image" :src="getSkuImgUrl(dim.image)" />
                       <a-icon v-else type="plus" />
                     </div>
                     <a-icon type="close" class="agg-row-close" @click="clearSpecValue(group, dim, child)" />
@@ -631,16 +615,15 @@
       <div class="price-block">
         <div class="price-block-title">已添加规格</div>
         <div v-for="(module, mIndex) in specModules" :key="'sheet-spec-' + mIndex">
-          <div v-if="module.name" class="sheet-spec-module">
-            <div v-if="(module.childNames || []).length" class="sheet-spec-module-name">{{ module.name }}</div>
+          <div class="sheet-spec-module">
             <div v-for="(val, vIndex) in module.values" :key="'sheet-spec-' + mIndex + '-' + vIndex" class="sheet-spec-value">
               <template v-if="!(module.childNames || []).length">
                 <div class="agg-value-row">
-                  <span class="agg-value-label">{{ module.name }}：</span>
-                  <a-input :value="val.text" size="small" :placeholder="module.name"
+                  <span class="agg-value-label">规格{{ mIndex + 1 }}：</span>
+                  <a-input :value="val.text" size="small" placeholder="请输入规格值"
                            @input="onSheetSpecValueInput(mIndex, vIndex, '', $event.target.value)" />
                   <div v-if="module.enableImage" class="agg-spec-img-upload" @click="openSheetSpecImage(mIndex, vIndex)">
-                    <img v-if="val.image" :src="getFileAccessHttpUrl(val.image)" />
+                    <img v-if="val.image" :src="getSkuImgUrl(val.image)" />
                     <a-icon v-else type="plus" />
                   </div>
                   <a-icon type="close" class="agg-row-close" @click="removeSpecValue(mIndex, vIndex)" />
@@ -651,7 +634,7 @@
                 <a-input :value="val.subValues && val.subValues[child]" size="small" :placeholder="child"
                          @input="onSheetSpecValueInput(mIndex, vIndex, child, $event.target.value)" />
                 <div v-if="module.enableImage" class="agg-spec-img-upload" @click="openSheetSpecImage(mIndex, vIndex)">
-                  <img v-if="val.image" :src="getFileAccessHttpUrl(val.image)" />
+                  <img v-if="val.image" :src="getSkuImgUrl(val.image)" />
                   <a-icon v-else type="plus" />
                 </div>
                 <a-icon v-if="childIndex === 0" type="close" class="agg-row-close" @click="removeSpecValue(mIndex, vIndex)" />
@@ -823,6 +806,7 @@
   import OpeningStockLabelPreview from './OpeningStockLabelPreview'
   import JEditableTable from '@/components/jeecg/JEditableTable'
   import MobileProductCard from '@/components/mobile/MobileProductCard'
+  import { getSkuImgUrl } from '@/views/material/utils/materialDisplay'
   import CropImageModal from '@/components/mobile/CropImageModal'
   import { FormTypes, getRefPromise, VALIDATE_NO_PASSED, validateFormAndTables } from '@/utils/JEditableTableUtil'
   import { changeNameToPinYin, checkMaterial, checkMaterialCode, checkSkuBarCodes, getMaterialAttributeNameList, getMaterialCategorySpecValues, deleteMaterialCategorySpecValue, getMaxBarCode, queryMaterialCategoryTreeList, getDepotList, findBySelectSup } from '@/api/api'
@@ -1267,10 +1251,10 @@
         let that = this
         let keys = Object.keys(this.batchSpecFilters)
         for (let i = 0; i < keys.length; i++) {
-          let specName = keys[i]
-          let values = this.batchSpecFilters[specName] || []
+          let mIndex = keys[i]
+          let values = this.batchSpecFilters[mIndex] || []
           for (let j = 0; j < values.length; j++) {
-            tags.push({ specName: specName, value: values[j], label: values[j] })
+            tags.push({ mIndex: mIndex, value: values[j], label: values[j] })
           }
         }
         return tags
@@ -1320,20 +1304,12 @@
       sheetComboRows() {
         let rows = this.meTable.dataSource || []
         if (rows.length < 2) return rows
+        // 规格名已移除：优先取带子规格（如 被套/床单/枕套）的复合模块，否则取最后一个
         let sizeIndex = -1
         this.specModules.forEach((module, index) => {
-          if (sizeIndex !== -1) return
-          let name = String(module.name || '')
-          if (/规格|尺寸|size/i.test(name)) sizeIndex = index
+          if ((module.childNames || []).length) sizeIndex = index
         })
-        if (sizeIndex === -1) {
-          // 没有明确命名的规格模块时，优先取带子规格（如 被套/床单/枕套）的复合模块，否则取最后一个
-          let compositeIndex = -1
-          this.specModules.forEach((module, index) => {
-            if ((module.childNames || []).length) compositeIndex = index
-          })
-          sizeIndex = compositeIndex !== -1 ? compositeIndex : this.specModules.length - 1
-        }
+        if (sizeIndex === -1) sizeIndex = this.specModules.length - 1
         if (sizeIndex < 0) return rows
         let groupRank = {}
         let groupCount = 0
@@ -1364,7 +1340,9 @@
             const module = modules[i] || {}
             const text = row['skuField' + (i + 1)]
             if (!text) continue
-            const moduleName = (module.name || '').trim() || ('规格' + (i + 1))
+            const moduleName = (module.childNames && module.childNames.length)
+              ? module.childNames.join('/')
+              : ('规格' + (i + 1))
             const values = Array.isArray(module.values) ? module.values : []
             for (let j = 0; j < values.length; j++) {
               const value = values[j] || {}
@@ -1563,7 +1541,6 @@
             // 新格式：specModules
             this.specModules = attrObj.specModules.map(function(m) {
               return {
-                name: m.name || '',
                 enableImage: !!m.enableImage,
                 childNames: Array.isArray(m.childNames) ? m.childNames.slice() : [],
                 titleValueMode: !!m.titleValueMode,
@@ -1583,9 +1560,9 @@
             this.migrateOldAttributeToSpecModules(attrObj)
           }
         }
-        // 编辑时：有类别则标记已选择类别，有规格则锁定
+        // 编辑时：有类别则标记已选择类别；规格锁定状态由类别配置加载后决定
         this.categorySelected = !!(record.categoryId)
-        this.specLocked = !!(this.specModules.length > 0 && this.specModules[0].name)
+        this.specLocked = false
         this.activeKey = '1'
         this.barCodeSwitch = false
         this.maxBarCodeInfo = ''
@@ -1787,8 +1764,7 @@
         let that = this
         return rows.filter(function(row) {
           for (let i = 0; i < that.specModules.length; i++) {
-            let module = that.specModules[i]
-            let selectedValues = filters[module.name]
+            let selectedValues = filters[String(i)]
             if (selectedValues && selectedValues.length > 0) {
               let rowValue = row['skuField' + (i + 1)]
               if (!selectedValues.includes(rowValue)) {
@@ -1799,42 +1775,48 @@
           return true
         })
       },
-      isSpecValueSelected(specName, value) {
-        let arr = this.batchSpecFilters[specName]
+      isSpecValueSelected(mIndex, value) {
+        let arr = this.batchSpecFilters[String(mIndex)]
         return arr && arr.includes(value)
       },
       removeFilterTag(item) {
-        let arr = this.batchSpecFilters[item.specName] ? this.batchSpecFilters[item.specName].slice() : []
+        let key = String(item.mIndex)
+        let arr = this.batchSpecFilters[key] ? this.batchSpecFilters[key].slice() : []
         arr = arr.filter(function(v) { return v !== item.value })
-        this.$set(this.batchSpecFilters, item.specName, arr)
+        this.$set(this.batchSpecFilters, key, arr)
       },
-      isSpecAllSelected(module) {
-        if (!module.values || module.values.length === 0) return false
-        let arr = this.batchSpecFilters[module.name] || []
+      isSpecAllSelected(mIndex) {
+        let module = this.specModules[mIndex]
+        if (!module || !module.values || module.values.length === 0) return false
+        let arr = this.batchSpecFilters[String(mIndex)] || []
         return arr.length === module.values.length
       },
-      isSpecIndeterminate(module) {
-        if (!module.values || module.values.length === 0) return false
-        let arr = this.batchSpecFilters[module.name] || []
+      isSpecIndeterminate(mIndex) {
+        let module = this.specModules[mIndex]
+        if (!module || !module.values || module.values.length === 0) return false
+        let arr = this.batchSpecFilters[String(mIndex)] || []
         return arr.length > 0 && arr.length < module.values.length
       },
-      toggleSpecValue(specName, value, e) {
+      toggleSpecValue(mIndex, value, e) {
+        let key = String(mIndex)
         let checked = e.target.checked
-        let arr = this.batchSpecFilters[specName] ? this.batchSpecFilters[specName].slice() : []
+        let arr = this.batchSpecFilters[key] ? this.batchSpecFilters[key].slice() : []
         if (checked) {
           if (!arr.includes(value)) arr.push(value)
         } else {
           arr = arr.filter(function(v) { return v !== value })
         }
-        this.$set(this.batchSpecFilters, specName, arr)
+        this.$set(this.batchSpecFilters, key, arr)
       },
-      toggleAllSpecValues(module, e) {
+      toggleAllSpecValues(mIndex, e) {
+        let module = this.specModules[mIndex]
+        if (!module) return
         let checked = e.target.checked
         if (checked) {
           let allValues = module.values.map(function(v) { return v.text }).filter(function(t) { return t })
-          this.$set(this.batchSpecFilters, module.name, allValues)
+          this.$set(this.batchSpecFilters, String(mIndex), allValues)
         } else {
-          this.$set(this.batchSpecFilters, module.name, [])
+          this.$set(this.batchSpecFilters, String(mIndex), [])
         }
       },
       close () {
@@ -2052,10 +2034,9 @@
         // 顶层 stock 仅用于按仓库批量录入期初库存（数组），当前流程库存按 SKU 存在 meList 中。
         // 列表记录带入的 stock 是汇总数值，会导致后端 getJSONArray("stock") 抛类型转换异常，需移除。
         delete materialMain.stock
-        // 序列化 specModules 到 attribute 字段
+        // 规格结构只提交 specModules，不再写入已废弃的 attribute 字段
         let cleanSpecModules = this.specModules.map(function(m) {
           return {
-            name: m.name,
             enableImage: m.enableImage,
             childNames: (m.childNames || []).slice(),
             titleValueMode: !!m.titleValueMode,
@@ -2070,15 +2051,10 @@
             })
           }
         })
-        materialMain.attribute = JSON.stringify({
-          specModules: cleanSpecModules,
-          canonicalJudgements: this.specJudgements || []
-        })
-        // 同时发送 specModules 供后端 parseAttributeBySku 使用
         materialMain.specModules = cleanSpecModules
-        // 发送 manySku 标志触发 saveDetials 旧条码清理逻辑
+        // 发送 manySku 标志触发 saveDetials 旧条码清理逻辑（仅作为多规格标识，不再携带规格名）
         if (cleanSpecModules.length > 0) {
-          materialMain.manySku = cleanSpecModules.map(function(m) { return m.name })
+          materialMain.manySku = cleanSpecModules.map(function(m, index) { return String(index + 1) })
         }
         let meList = allValues.tablesValue[0].values || []
         // 隐藏列已去掉，按规格列内容重建 specValues 与 sku 组合文本，确保提交的规格数据与表格一致
@@ -2495,17 +2471,10 @@
         if (!this.specModules || this.specModules.length === 0) {
           this.specModules = this.buildSpecModulesFromCategory(specs)
         }
-        const imageMap = {}
-        specs.forEach(item => {
-          if (typeof item === 'string') {
-            imageMap[item] = false
-          } else if (item && item.name) {
-            imageMap[item.name] = !!item.enableImage
-          }
-        })
-        this.specModules.forEach(m => {
-          if (Object.prototype.hasOwnProperty.call(imageMap, m.name)) {
-            m.enableImage = imageMap[m.name]
+        this.specModules.forEach((m, index) => {
+          const item = specs[index]
+          if (item && typeof item === 'object') {
+            m.enableImage = !!item.enableImage
           }
         })
       },
@@ -2513,7 +2482,7 @@
       buildSpecModulesFromCategory(categorySpecs) {
         return categorySpecs.map(function(item) {
           if (typeof item === 'string') {
-            return { name: item, enableImage: false, childNames: [], values: [{ text: '', image: '', subValues: {} }] }
+            return { enableImage: false, childNames: [item], values: [{ text: '', image: '', subValues: { [item]: '' } }] }
           }
           // 类别配置的 childNames 组成一个规格值组；每组分别填写被套、床单、枕套等子规格值
           let rawValues = Array.isArray(item.childNames) ? item.childNames : []
@@ -2526,7 +2495,6 @@
           let subValues = {}
           childNames.forEach(function(name) { subValues[name] = '' })
           return {
-            name: item.name || '',
             enableImage: !!item.enableImage,
             childNames: childNames,
             values: [{ text: '', image: '', subValues: subValues }]
@@ -2565,7 +2533,7 @@
           }
         }
         // 类别未配置规格时保留手动添加规格的方式。
-        this.specModules = [{ name: '', enableImage: false, childNames: [], values: [{ text: '', image: '', subValues: {} }] }]
+        this.specModules = [{ enableImage: false, childNames: [], values: [{ text: '', image: '', subValues: {} }] }]
         this.categorySelected = true
         this.specLocked = false
         this.onSpecChange()
@@ -2676,7 +2644,6 @@
       // ====== 规格模块方法 ======
       addSpecModule() {
         this.specModules.push({
-          name: '',
           enableImage: false,
           childNames: [],
           values: [{ text: '', image: '', subValues: {} }]
@@ -2708,10 +2675,6 @@
       removeSpecValue(mIndex, vIndex) {
         this.specModules[mIndex].values.splice(vIndex, 1)
         this.onSpecChange()
-      },
-      onSpecNameChange(mIndex) {
-        this.updateSkuColumns()
-        this.loadSpecValueSuggestions(mIndex)
       },
       onToggleSpecImage(mIndex, checked) {
         // 一个商品只允许一个规格维度配图：开启时互斥关闭其它维度
@@ -2749,7 +2712,7 @@
         let categoryId = this.resolveAggCategoryId()
         // 维度配置来自类别规格：名称、属性ID、子规格名、类别已配置的规格值
         let dimensions = this.specModules.map((module, mIndex) => {
-          let attrItem = this.materialAttributeList.find(a => a.name === module.name)
+          // 规格名已移除：name 仅作为识别结果内部的临时位置键，不参与保存
           // 标准值连同子规格标定一起下发：200*230 已标定为「被套」时，识别端可直接判定归属
           let standards = []
           let standardKeys = {}
@@ -2773,8 +2736,8 @@
             pushStandard(s.valueText, subValues)
           })
           return {
-            name: module.name,
-            attributeId: attrItem ? attrItem.value : null,
+            name: String(mIndex),
+            attributeId: null,
             childNames: (module.childNames || []).slice(),
             standards: standards
           }
@@ -3119,7 +3082,7 @@
           if (!dim.imagePath) this.$set(dim, 'imagePath', hit.imagePath || result.imagePath || '')
           if (!dim.rawText) this.$set(dim, 'rawText', hit.rawText || result.rawText || '')
           // 类别规格开启了「添加规格图片」时，规格值后展示图片添加框
-          let specModule = (this.specModules || []).find(m => m.name === dim.name)
+          let specModule = (this.specModules || [])[Number(dim.name)]
           this.$set(dim, 'enableImage', !!(specModule && specModule.enableImage))
           if (dim.image === undefined || dim.image === null) this.$set(dim, 'image', '')
         })
@@ -3311,8 +3274,8 @@
           module.values = kept
         })
         ;(result.dimensions || []).forEach(dim => {
-          let mIndex = this.specModules.findIndex(m => m.name === dim.name)
-          if (mIndex < 0) return
+          let mIndex = Number(dim.name)
+          if (!Number.isInteger(mIndex) || mIndex < 0 || mIndex >= this.specModules.length) return
           let module = this.specModules[mIndex]
           let text = (dim.value || '').trim()
           let subValues = {}
@@ -3591,7 +3554,6 @@
         if (!row) return ''
         let parts = []
         this.specModules.forEach((module, mIndex) => {
-          if (!module.name) return
           let text = row['skuField' + (mIndex + 1)]
           if (text) parts.push(String(text).split('/')[0])
         })
@@ -3903,8 +3865,7 @@
       /** 把图片识别出的文字按类别配置的规格值归一化后回填 */
       applyRecognizedSpecValue(module, value, rawText, mIndex, vIndex) {
         let categoryId = this.form.getFieldValue('categoryId') || this.model.categoryId
-        let attrItem = this.materialAttributeList.find(a => a.name === module.name)
-        let attributeId = attrItem ? attrItem.value : ''
+        let attributeId = ''
         // 标准写法来源：类别配置值 + 已保存的规格值建议
         let standards = []
         module.values.forEach(v => {
@@ -3951,11 +3912,13 @@
       },
       /** 记录判定结果，随商品属性一起保存，供后续统计与调参 */
       recordSpecJudgement(module, rawText, finalValue, status, res) {
-        if (!module || !module.name) return
+        if (!module) return
+        let mIndex = this.specModules.indexOf(module)
+        if (mIndex < 0) return
         if (!Array.isArray(this.specJudgements)) this.$set(this, 'specJudgements', [])
-        let list = this.specJudgements.filter(item => !(item.module === module.name && item.rawText === rawText))
+        let list = this.specJudgements.filter(item => !(item.module === mIndex && item.rawText === rawText))
         list.push({
-          module: module.name,
+          module: mIndex,
           rawText: rawText,
           value: finalValue,
           status: status,
@@ -3979,8 +3942,7 @@
           let module = this.specModules[parseInt(parts[0])]
           let value = module && module.values && module.values[parseInt(parts[1])]
           if (!module || !value || !rawText) return
-          let attrItem = that.materialAttributeList.find(a => a.name === module.name)
-          let attributeId = attrItem ? attrItem.value : null
+          let attributeId = null
           if (childName) {
             let childValue = ((value.subValues && value.subValues[childName]) || '').trim()
             if (!childValue) return
@@ -4060,21 +4022,11 @@
           this.autoSkuList()
         })
       },
-      getSpecSuggestionCacheKey(mIndex) {
-        let module = this.specModules[mIndex]
-        let categoryId = this.form.getFieldValue('categoryId') || this.model.categoryId
-        let attrItem = module && this.materialAttributeList.find(function(a) { return a.name === module.name })
-        return categoryId && attrItem ? String(categoryId) + '_' + attrItem.value : ''
+      // 规格名已移除，不再按属性字典拉取常用値建议
+      getSpecSuggestionCacheKey() {
+        return ''
       },
-      loadSpecValueSuggestions(mIndex) {
-        let key = this.getSpecSuggestionCacheKey(mIndex)
-        if (!key || this.specValueSuggestionCache[key]) return
-        let categoryId = this.form.getFieldValue('categoryId') || this.model.categoryId
-        let attrItem = this.materialAttributeList.find(a => a.name === this.specModules[mIndex].name)
-        if (!attrItem) return
-        getMaterialCategorySpecValues({ categoryId: categoryId, attributeId: attrItem.value }).then(res => {
-          if (Array.isArray(res)) this.$set(this.specValueSuggestionCache, key, res)
-        })
+      loadSpecValueSuggestions() {
       },
       loadAllCategorySpecSuggestions() {
         for (let i = 0; i < this.specModules.length; i++) this.loadSpecValueSuggestions(i)
@@ -4142,11 +4094,6 @@
         }
         return ids[field] || -1
       },
-      getFileAccessHttpUrl(path) {
-        if (!path) return ''
-        if (path.indexOf('http') === 0) return path
-        return window._CONFIG['domianURL'] + '/systemConfig/static/' + path
-      },
       // 笛卡尔积工具方法
       cartesianProduct(arrays) {
         if (!arrays || arrays.length === 0) return [[]]
@@ -4208,7 +4155,7 @@
           let module = this.specModules[i]
           // 只要存在规格输入框就生成对应列，列内容由规格值回填
           newSkuCols.push({
-            title: module.name || ('规格' + (i + 1)),
+            title: (module.childNames && module.childNames.length) ? module.childNames.join('/') : ('规格' + (i + 1)),
             key: 'skuField' + (i + 1),
             width: '10%',
             type: FormTypes.input,
@@ -4237,7 +4184,6 @@
             if (module.values[j].text === text) { matched = module.values[j]; break }
           }
           arr.push({
-            attributeName: module.name || ('规格' + (i + 1)),
             valueText: text,
             valueCode: (matched && matched.valueCode) || '',
             // 同一规格值在本商品内共用一张图：图片随规格值写入，不随 SKU 行变化
@@ -4294,7 +4240,6 @@
           let specValueArr = []
           for (let j = 0; j < activeModules.length; j++) {
             specValueArr.push({
-              attributeName: activeModules[j].module.name,
               valueText: combo[j].text,
               valueCode: combo[j].valueCode || '',
               childNames: (activeModules[j].module.childNames || []).slice(),
@@ -4371,7 +4316,7 @@
           }
         })
       },
-      // 安全解析 SKU 的规格值 JSON（兼容后端 spec_json 的 name/value 与录入时的 attributeName/valueText）
+      // 安全解析 SKU 的规格值 JSON（兼容后端 spec_json 的 value 与录入时的 valueText）
       parseSpecValuesJson(specValues) {
         if (!specValues) return []
         try {
@@ -4379,7 +4324,6 @@
           if (!Array.isArray(arr)) return []
           return arr.map(function(v) {
             return Object.assign({}, v, {
-              attributeName: v.attributeName || v.name || '',
               valueText: v.valueText || v.value || '',
               image: v.image || ''
             })
@@ -4423,17 +4367,15 @@
         for (let i = 0; i < rows.length; i++) {
           let specArr = this.parseSpecValuesJson(rows[i].specValues)
           for (let j = 0; j < specArr.length; j++) {
-            let name = specArr[j].attributeName || ('规格' + (j + 1))
             let text = specArr[j].valueText || ''
-            let module = moduleMap[name]
+            let module = moduleMap[j]
             if (!module) {
               module = {
-                name: name,
                 enableImage: false,
                 childNames: Array.isArray(specArr[j].childNames) ? specArr[j].childNames.slice() : [],
                 values: []
               }
-              moduleMap[name] = module
+              moduleMap[j] = module
               modules.push(module)
             }
             if (text && !module.values.some(function(v) { return v.text === text })) {
@@ -4468,34 +4410,11 @@
         let manySkuIds = attrObj.manySku || []
         let skuValuesArr = [attrObj.skuOne, attrObj.skuTwo, attrObj.skuThree]
         for (let i = 0; i < manySkuIds.length; i++) {
-          let attrId = manySkuIds[i]
-          let attrItem = this.materialAttributeList.find(function(a) { return a.value === attrId })
-          let moduleName = attrItem ? attrItem.name : ('规格' + (i + 1))
           let values = (skuValuesArr[i] || []).map(function(v) { return { text: v, image: '' } })
           this.specModules.push({
-            name: moduleName,
             enableImage: false,
             values: values
           })
-        }
-        // materialAttributeList 可能尚未加载，异步重试填充名称
-        if (this.materialAttributeList.length === 0 && manySkuIds.length > 0) {
-          let that = this
-          let retryCount = 0
-          let retryTimer = setInterval(function() {
-            retryCount++
-            if (that.materialAttributeList.length > 0 || retryCount > 20) {
-              clearInterval(retryTimer)
-              for (let i = 0; i < that.specModules.length; i++) {
-                let attrId = manySkuIds[i]
-                let attrItem = that.materialAttributeList.find(function(a) { return a.value === attrId })
-                if (attrItem) {
-                  that.specModules[i].name = attrItem.name
-                }
-              }
-              that.updateSkuColumns()
-            }
-          }, 200)
         }
       },
       onAdded(event) {

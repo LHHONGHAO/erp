@@ -29,12 +29,11 @@
         GROUP BY field_name, value_text
     </select>
     <select id="selectCategorySkuValueStats" resultType="map">
-        SELECT jt.attributeName AS fieldName, jt.valueText AS valueText,
+        SELECT jt.valueText AS valueText,
                COUNT(*) AS valueCount
         FROM sku s
         INNER JOIN jsh_material m ON m.id = s.spu_id
         JOIN JSON_TABLE(s.spec_json, '$[*]' COLUMNS (
-            attributeName VARCHAR(100) PATH '$.name',
             valueText VARCHAR(255) PATH '$.value'
         )) jt
         WHERE (m.category_id = #{categoryId} OR m.category_id IN (SELECT c.id FROM jsh_material_category c WHERE c.parent_id = #{categoryId} AND IFNULL(c.delete_flag,'0') != '1' AND IFNULL(c.tenant_id,0) = IFNULL(#{tenantId},0)))
@@ -43,7 +42,7 @@
           AND IFNULL(m.tenant_id,0) = IFNULL(#{tenantId},0)
           AND IFNULL(s.tenant_id,0) = IFNULL(#{tenantId},0)
           AND jt.valueText IS NOT NULL AND TRIM(jt.valueText) != ''
-        GROUP BY jt.attributeName, jt.valueText
+        GROUP BY jt.valueText
     </select>
     <select id="selectSkuAttributeValueStats" resultType="map">
         SELECT jt.valueText AS valueText,
@@ -51,11 +50,9 @@
         FROM sku s
         INNER JOIN jsh_material m ON m.id = s.spu_id
         JOIN JSON_TABLE(s.spec_json, '$[*]' COLUMNS (
-            attributeName VARCHAR(100) PATH '$.name',
             valueText VARCHAR(255) PATH '$.value'
         )) jt
-        WHERE jt.attributeName = #{attributeName}
-          AND IFNULL(m.delete_flag,'0') != '1'
+        WHERE IFNULL(m.delete_flag,'0') != '1'
           AND s.deleted_at IS NULL
           AND IFNULL(m.tenant_id,0) = IFNULL(#{tenantId},0)
           AND IFNULL(s.tenant_id,0) = IFNULL(#{tenantId},0)
@@ -428,11 +425,9 @@
                      else 0 end asc,
                 case when c3.id is not null then ifnull(c1.sort, 0) else 0 end asc,
                 case when c3.id is not null then c1.id else 0 end asc,
-                <!-- 类目内按规格属性值聚合排序（取 尺寸/规格 属性首段值并去空白）：同规格商品相邻，配合规格标签锚点滚动 -->
+                <!-- 类目内按首个规格值聚合排序（规格名已移除，取第一段值并去空白）：同规格商品相邻，配合规格标签锚点滚动 -->
                 replace(replace(substring_index(coalesce(
-                case when json_unquote(json_extract(jme.spec_json,'$[0].name')) in ('尺寸','规格') then json_unquote(json_extract(jme.spec_json,'$[0].value')) end,
-                case when json_unquote(json_extract(jme.spec_json,'$[1].name')) in ('尺寸','规格') then json_unquote(json_extract(jme.spec_json,'$[1].value')) end,
-                case when json_unquote(json_extract(jme.spec_json,'$[2].name')) in ('尺寸','规格') then json_unquote(json_extract(jme.spec_json,'$[2].value')) end,
+                json_unquote(json_extract(jme.spec_json,'$[0].value')),
                 ''), '/', 1), ' ', ''), char(0xE2,0x80,0x86), '') asc,
                 jm.id desc, jme.default_flag desc, jme.id asc
             </when>

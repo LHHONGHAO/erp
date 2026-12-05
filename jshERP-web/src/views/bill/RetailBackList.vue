@@ -1,5 +1,12 @@
 <template>
-  <a-row :gutter="24">
+  <!-- 手机端：复用销售报表页面（销售单卡片），标题为销售退货 -->
+  <sale-report-sheet
+    v-if="device === 'mobile'"
+    :visible="true"
+    title="销售退货"
+    @close="onMobileClose"
+  />
+  <a-row v-else :gutter="24">
     <a-col :md="24">
       <a-card :style="cardStyle" :bordered="false">
         <!-- 查询区域 -->
@@ -188,10 +195,13 @@
   import JDate from '@/components/jeecg/JDate'
   import DataTable from '@/components/DataTable'
   import Vue from 'vue'
+  import SaleReportSheet from '@/components/mobile/SaleReportSheet'
+  import { mixinDevice } from '@/utils/mixin.js'
   export default {
     name: "RetailBackList",
-    mixins:[JeecgListMixin,BillListMixin],
+    mixins:[JeecgListMixin,BillListMixin,mixinDevice],
     components: {
+      SaleReportSheet,
       RetailBackModal,
       BillDetail,
       BillExcelIframe,
@@ -286,6 +296,14 @@
       this.initAccount()
     },
     methods: {
+      // 手机端关闭销售退货页面：返回上一页
+      onMobileClose() {
+        if (window.history.length > 1) {
+          this.$router.back()
+        } else {
+          this.$router.push('/')
+        }
+      }
     }
   }
 </script>

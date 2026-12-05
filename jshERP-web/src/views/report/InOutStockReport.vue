@@ -115,10 +115,10 @@
             <template slot="customPic" slot-scope="text, record">
               <a-popover placement="right" trigger="click">
                 <template slot="content">
-                  <img :src="getImgUrl(record.imgName, record.imgLarge)" width="500px" />
+                  <img :src="getSkuImgUrl(record.imgName)" width="500px" />
                 </template>
                 <div class="item-info" v-if="record.imgName">
-                  <img v-if="record.imgName" :src="getImgUrl(record.imgName, record.imgSmall)" class="item-img" title="查看大图" />
+                  <img v-if="record.imgName" :src="getSkuThumbUrl(record.imgName)" class="item-img" title="查看大图" />
                 </div>
               </a-popover>
             </template>
@@ -155,7 +155,8 @@
 <script>
   import MaterialDepotStockListWithTime from './modules/MaterialDepotStockListWithTime'
   import { JeecgListMixin } from '@/mixins/JeecgListMixin'
-  import { getAction, getFileAccessHttpUrl } from '@/api/manage'
+  import { getAction } from '@/api/manage'
+  import { getSkuImgUrl, getSkuThumbUrl } from '@/views/material/utils/materialDisplay'
   import {queryMaterialCategoryTreeList} from '@/api/api'
   import { getFormatDate, getMpListShort, getPrevMonthFormatDate } from '@/utils/util'
   import JEllipsis from '@/components/jeecg/JEllipsis'
@@ -294,14 +295,6 @@
       onChange: function (value, dateString) {
         console.log(dateString);
         this.queryParam.monthTime=dateString;
-      },
-      getImgUrl(imgName, type) {
-        if(imgName && imgName.split(',')) {
-          type = type? type + '/':''
-          return getFileAccessHttpUrl('systemConfig/static/' + type + imgName.split(',')[0])
-        } else {
-          return ''
-        }
       },
       loadTreeData(){
         let that = this;

@@ -40,18 +40,18 @@
                 class="lmp-empty-link"
                 @click="reloadRouteTemplate">重新加载</a>
               <a
-                v-else-if="type !== 'member' && type !== 'address'"
+                v-else-if="type !== 'member' && type !== 'address' && type !== 'express'"
                 class="lmp-empty-link"
                 @click="handleEdit">去添加模版</a>
             </template>
           </a-alert>
           <a-button
-            v-if="(type === 'member' || type === 'address') && !templateLoadError"
+            v-if="emptyCreateLabel && !templateLoadError"
             type="primary"
             size="large"
             class="lmp-empty-create"
             icon="plus"
-            @click="handleCreateTemplate">{{ type === 'address' ? '创建地址打印模板' : '创建会员标签模板' }}</a-button>
+            @click="handleCreateTemplate">{{ emptyCreateLabel }}</a-button>
           </template>
         </template>
         <template v-else>
@@ -970,12 +970,12 @@
           <template v-else>
             <a-alert type="info" show-icon :message="emptyMessage" />
             <a-button
-              v-if="(type === 'member' || type === 'address') && !templateLoadError"
+              v-if="emptyCreateLabel && !templateLoadError"
               type="primary"
               size="large"
               class="lmp-empty-create"
               icon="plus"
-              @click="handleCreateTemplate">{{ type === 'address' ? '创建地址打印模板' : '创建会员标签模板' }}</a-button>
+              @click="handleCreateTemplate">{{ emptyCreateLabel }}</a-button>
           </template>
         </template>
         <template v-else>
@@ -1102,10 +1102,11 @@
   import { buildTemplateEditContext } from './utils/templateEditDataModel'
   import { ADDRESS_FORM_TITLE, buildAddressAttrs } from './utils/addressFormFields'
   import { buildFormFieldAttrs } from './config/formFields'
+  import { EXPRESS_FORM_TITLE } from './config/formFields/expressForm'
   import { readLabelEditSnapshot, saveLabelEditSnapshot, valuesFromAttrs } from './utils/labelEditSnapshot'
   import { GOODS_TABLE_KEY, GOODS_KEY, GOODS_TABLE_COLUMNS, resolveLabelLayout, paginateGoodsRows, hasGoodsValue, isGoodsTableKey, buildSpecValuesFromRows } from './utils/goodsLabelLayout'
   import { LABEL_CATEGORY_KEY, LABEL_SPEC_KEY, flattenSpecMapping, resolveSpecTextFromDefs, resolvePrimaryCategoryName, resolveRowCategoryId } from './utils/categorySpec'
-  import { parseSpecItemKey, specNameKey, isSpecItemKey, buildSpecBlocksFromCategory, specBlocksFromRow } from './utils/goodsSpecBlocks'
+  import { parseSpecItemKey, isSpecItemKey, buildSpecBlocksFromCategory, specBlocksFromRow, isComboSpecBlocks, comboSpecTextFromBlocks } from './utils/goodsSpecBlocks'
   import { buildSpecBlockItems, resolveSpecBlockLines, SPEC_BLOCK_PAD_X, SPEC_BLOCK_GAP } from './utils/specBlockLayout'
   import LabelPaper from './LabelPaper'
   import LabelEditModalPage from '@/views/material/modules/LabelEditModalPage'
@@ -1316,15 +1317,20 @@
       mobileTitle() {
         if (this.printTitle) return this.printTitle
         if (this.template) return this.template.name || '标签打印'
-        var titles = { delivery: '发货单打印', receipt: '小票打印', member: '会员打印', address: '地址打印' }
+        var titles = { delivery: '发货单打印', receipt: '小票打印', member: '会员打印', address: '地址打印', express: '快递单打印' }
         return titles[this.type] || '标签打印'
       },
       // 空状态提示：按模板类型区分文案
       emptyMessage() {
         if (this.templateLoadError) return '模板加载失败'
         if (this.outdatedTemplate) return '有旧模板已不支持，请删除后重新创建'
-        var msgs = { delivery: '暂无可用发货单模板', receipt: '暂无可用小票模板', member: '暂无可用会员标签模板', address: '暂无可用地址打印模板' }
+        var msgs = { delivery: '暂无可用发货单模板', receipt: '暂无可用小票模板', member: '暂无可用会员标签模板', address: '暂无可用地址打印模板', express: '暂无可用快递单模板，请先添加模板' }
         return msgs[this.type] || '该商品暂无可用标签模板'
+      },
+      // 空状态「创建模板」按钮文案：会员 / 地址 / 快递单可直接进入编辑页新建
+      emptyCreateLabel() {
+        var labels = { member: '创建会员标签模板', address: '创建地址打印模板', express: '创建快递单模板' }
+        return labels[this.type] || ''
       },
       // 手机端顶栏副标题：尺寸 + 列数
       mobileSubtitle() {
@@ -2839,6 +2845,7 @@
         var configs = {
           member: { key: 'member_layout', name: '会员标签模板' },
           address: { key: 'address_layout', name: '地址打印模板' },
+          express: { key: 'express_layout', name: '快递单模板' },
           receipt: { key: 'receipt_layout', name: '小票模板' }
         }
         var cfgInfo = configs[this.type]
@@ -2875,7 +2882,7 @@
       // 模板结构标准化：只接受 v2（唯一存储格式）
       // 统一转换成本页预览使用的编辑器结构，保证打印预览与编辑器显示一致
       normalizeTemplate(raw) {
-        var names = { label: '标签模板', delivery: '发货单模板', receipt: '小票模板', member: '会员标签模板', address: '地址打印模板' }
+        var names = { label: '标签模板', delivery: '发货单模板', receipt: '小票模板', member: '会员标签模板', address: '地址打印模板', express: '快递单模板' }
         var src = parseTemplateRaw(raw)
         if (!src || src.outdated || !isLabelTemplateV2(src)) return null
         var base = v2ToEditorState(src)
@@ -2887,7 +2894,7 @@
         // 没有任何可渲染字段 → 视为无模板（走空状态/快照兜底）
         if (!selectedAttrs.length) return null
         var size = (schema && schema.size) || {}
-        var defaults = { label: [320, 240], delivery: [560, 800], receipt: [302, 600], member: [320, 240], address: [320, 240] }
+        var defaults = { label: [320, 240], delivery: [560, 800], receipt: [302, 600], member: [320, 240], address: [320, 240], express: [378, 567] }
         var fallback = defaults[this.type] || defaults.label
         var width = size.width ? mmToPx(size.width) : (base.labelWidth || base.width)
         var height = size.height ? mmToPx(size.height) : (base.labelHeight || base.height)
@@ -2921,9 +2928,9 @@
           recordsPerPage: Math.max(1, parseInt(base.recordsPerPage, 10) || 1),
           maxRowsPerPage: Math.max(0, parseInt(base.maxRowsPerPage, 10) || 0),
           repeatHeader: base.repeatHeader !== false,
-          // 编辑页关闭的规格名/规格值，预览与打印时保持隐藏
-          hiddenItemKeys: Array.isArray(src.hiddenItemKeys) ? src.hiddenItemKeys : (Array.isArray(base.hiddenItemKeys) ? base.hiddenItemKeys : []),
-          // 规格块结构（属性名 + 属性值名），回传给编辑页按模板恢复
+          // 编辑页关闭的规格值，预览与打印时保持隐藏（使用迁移后的位置制 key）
+          hiddenItemKeys: Array.isArray(base.hiddenItemKeys) ? base.hiddenItemKeys : [],
+          // 规格块结构（仅规格值，按 blockNo 定位），回传给编辑页按模板恢复
           specBlocks: Array.isArray(base.specBlocks) ? base.specBlocks : [],
           // 规格数据映射表（唯一权威，按类别分组），回传给编辑页恢复选择
           specMapping: Array.isArray(base.specMapping) ? base.specMapping : [],
@@ -3003,7 +3010,7 @@
        */
       ensureSpecBlocks() {
         var self = this
-        if (['label', 'address', 'delivery', 'receipt'].indexOf(this.type) === -1) return
+        if (['label', 'address', 'express', 'delivery', 'receipt'].indexOf(this.type) === -1) return
         var tpl = this.template
         // 已建立数据映射表的模板（即使映射为空）以模板选择为准，不再自动补回规格
         if (!tpl || tpl.specMappingReady === true) return
@@ -3035,7 +3042,7 @@
             var node = self.categoryNode(tree, rootId)
             var name = self.categoryNodeName(tree, rootId)
             if (!name) return
-            // 按类目保存的规格配置重建该类目的规格块（保留规格名，值由商品行提供）
+            // 按类目保存的规格配置重建该类目的规格块（只保留位置，值由商品行提供）
             var specs = buildSpecBlocksFromCategory(node && node.specConfig)
             if (!specs.length) specs = [{ name: '', values: [] }]
             // 先移除该类目的旧规格块，再按配置顺序写入，避免旧结构缺 memberIds 导致匹配失败
@@ -3048,7 +3055,6 @@
                 categoryName: name,
                 categoryMemberIds: chain,
                 blockNo: index + 1,
-                name: spec.name,
                 values: spec.values,
                 sourceValues: spec.values
               })
@@ -3246,7 +3252,7 @@
           layoutValues = Object.assign({}, layoutValues, { name: '' })
           layoutValues[LABEL_CATEGORY_KEY] = ''
           layoutValues[LABEL_SPEC_KEY] = ''
-        } else if (this.type === 'address' && this.selectedAttrs.indexOf(GOODS_KEY) === -1 &&
+        } else if ((this.type === 'address' || this.type === 'express') && this.selectedAttrs.indexOf(GOODS_KEY) === -1 &&
           Array.isArray(rows) && rows.length) {
           // 分页打印（每页一行商品）时，名称必须取本页商品，不能沿用表单里第一个商品
           var pageNames = rows.map(function(row) {
@@ -3349,7 +3355,7 @@
       // 地址打印单页多商品：每个商品输出「名称 / 类别 / 规格」一组，
       // 全部数据仍打印在同一张标签上，但各商品的值一一对应不再上下错位
       multiGoodsGroups(rows) {
-        if (this.type !== 'address') return null
+        if (this.type !== 'address' && this.type !== 'express') return null
         if (this.goodsPageMode !== 'none') return null
         if (this.selectedAttrs.indexOf(GOODS_KEY) > -1) return null
         if (this.selectedAttrs.some(isGoodsTableKey)) return null
@@ -3367,20 +3373,20 @@
           var name = row && row.name != null ? String(row.name).trim() : ''
           // 商品行规格以 SKU 的 spec_json 为准（没有时才退回显示文本）
           var rowBlocks = specBlocksFromRow(row)
-          var pairs = rowBlocks.map(function(block) {
-            return {
-              name: block.name,
-              value: (block.values || []).join('/')
-            }
-          })
-          var matched = self.matchGoodsSpecGroup(pairs, row, categoryGroups)
+          // 套餐商品：规格按保存的组合串输出，不套用品类映射
+          if (isComboSpecBlocks(rowBlocks)) {
+            var comboSpec = comboSpecTextFromBlocks(rowBlocks)
+            if (name || comboSpec) groups.push({ name: name, category: '', spec: comboSpec })
+            return
+          }
+          var matched = self.matchGoodsSpecGroup(row, categoryGroups)
           var category = matched ? (matched.categoryName || '') : ''
           // 只取映射表里勾选的规格值，未勾选的不输出
           var spec = matched ? resolveSpecTextFromDefs(matched.specs, rowBlocks) : ''
           // 模板没有映射表时才退回商品本身的规格显示值；
           // 有映射表但类别不匹配时宁可不打，也不读错规格
           if (!spec && !categoryGroups.length) {
-            spec = pairs.map(function(pair) { return pair.value }).join('/')
+            spec = rowBlocks.map(function(block) { return (block.values || []).join('/') }).join('/')
               || (row && row.spec ? String(row.spec).trim() : '')
           }
           if (!name && !category && !spec) return
@@ -3388,13 +3394,13 @@
         })
         return groups.length > 1 ? groups : null
       },
-      // 规格块按类别分组：每组记录类别名、成员类别与勾选的规格名
+      // 规格块按类别分组：每组记录类别名、成员类别与规格块（按 blockNo 定位）
       groupSpecDefs(blocks) {
         var out = []
         var map = {}
         ;(blocks || []).forEach(function(def) {
           if (!def) return
-          var key = String(def.categoryId || def.categoryName || def.name || '')
+          var key = String(def.categoryId || def.categoryName || '')
           if (!map[key]) {
             map[key] = {
               categoryId: def.categoryId || '',
@@ -3404,21 +3410,14 @@
             }
             out.push(map[key])
           }
-          // 保留勾选值 / 品类配置值，取值时才能定位该规格下的具体子规格
-          if (def.name) map[key].specs.push(def)
+          // 规则：规格块按 position（blockNo）取值，不再依赖规格名
+          map[key].specs.push(def)
         })
         return out
       },
-      specNameKey(name) {
-        return String(name == null ? '' : name).replace(/\s+/g, '').toLowerCase()
-      },
-      sameSpecName(a, b) {
-        return this.specNameKey(a) === this.specNameKey(b)
-      },
       // 映射表优先：先按商品类别锁定映射表里的类别组，只读该组勾选的规格；
       // 类别不在映射表内就不输出规格，避免读错数据
-      matchGoodsSpecGroup(pairs, row, categoryGroups) {
-        var self = this
+      matchGoodsSpecGroup(row, categoryGroups) {
         var rowCategoryId = (row && ((row.raw && row.raw.categoryId) || row.categoryId)) || ''
         if (rowCategoryId) {
           var hit = null
@@ -3430,15 +3429,8 @@
           })
           return hit
         }
-        // 没有类别信息时，只有唯一一个类别组能覆盖商品全部规格名才使用
-        var candidates = (categoryGroups || []).filter(function(group) {
-          var slots = group.specs || []
-          if (!slots.length) return false
-          return slots.every(function(slot) {
-            return pairs.some(function(pair) { return self.sameSpecName(pair.name, slot.name) })
-          })
-        })
-        return candidates.length === 1 ? candidates[0] : null
+        // 没有类别信息时，规格名已移除无法再按名称匹配，仅唯一类别组可直接使用
+        return (categoryGroups || []).length === 1 ? categoryGroups[0] : null
       },
       // 一组商品的行组排版计划：沿用模板中「商品名称 / 类别 / 规格」元素的坐标与样式，
       // 下一组在上组下方顺移；位于行组下方的其它元素（页码等）顺移到最后一组下方
@@ -3696,7 +3688,8 @@
         var order = []
         ;(this.selectedAttrList || []).forEach(function(attr) {
           var item = parseSpecItemKey(attr.key)
-          if (!item) return
+          // 规格名已移除：旧模板残留的规格名元素不再参与预览/打印
+          if (!item || item.kind === 'name') return
           var id = item.rowNo + '-' + (item.categoryId || '') + '-' + (item.blockIdentity || item.blockNo)
           if (!map[id]) {
             map[id] = { id: id, keys: [] }
@@ -3741,22 +3734,15 @@
           var firstOfCategory = categoryKey !== '' && categoryKey !== lastCategory
           lastCategory = categoryKey
           var categoryText = firstOfCategory ? categoryNameOf(parsed) : ''
-          var nameKey = specNameKey(parsed.rowNo, parsed.blockNo, parsed.categoryId, parsed.blockIdentity)
-          var hasName = block.keys.indexOf(nameKey) > -1
-          var nameAttr = self.allAttrs.find(function(a) { return a.key === nameKey })
-          var nameValue = hasName && values ? values[nameKey] : ''
-          var nameText = hasName
-            ? String(nameValue || (nameAttr && (nameAttr.value || nameAttr.label)) || '').replace(/：$/, '')
-            : ''
-          // 几何只认属性名锚点；名称隐藏时退回块内第一个元素
-          var anchorKey = styles[nameKey] ? nameKey : block.keys[0]
+          // 规格名已移除：几何锚点与输出都只使用规格值元素
+          var anchorKey = block.keys[0]
           var style = styles[anchorKey] || {}
           var items = buildSpecBlockItems({
-            nameKey: nameKey,
+            nameKey: '',
             categoryText: categoryText,
-            nameText: nameText ? nameText + '：' : '',
-            nameWrap: !!style.specWrap,
-            values: block.keys.filter(function(key) { return key !== nameKey }).map(function(key) {
+            nameText: '',
+            nameWrap: false,
+            values: block.keys.map(function(key) {
               return { key: key, text: values && values[key] != null ? values[key] : '' }
             })
           })
@@ -3919,24 +3905,25 @@
       // 无模板时：带当前业务数据进入统一标签编辑页，编辑页按类型加载字段
       // 会员标签 → 会员数据表字段；地址打印 → 只取地址识别页面输入框字段
       handleCreateTemplate() {
-        var isAddress = this.type === 'address'
+        // 地址打印 / 快递单：字段来自地址表单，不绑定会员数据源
+        var isAddressLike = this.type === 'address' || this.type === 'express'
         this.visible = false
         var payload = {
-          type: isAddress ? 'address' : 'member',
-          businessType: isAddress ? '' : 'member',
-          provider: isAddress ? '' : 'table.jsh_supplier',
+          type: isAddressLike ? this.type : 'member',
+          businessType: isAddressLike ? '' : 'member',
+          provider: isAddressLike ? '' : 'table.jsh_supplier',
           templateId: null,
           record: this.record || {},
           sku: {},
           template: null
         }
-        // 地址打印：元素回填统一走编辑上下文模块，由表单标题与字段结构生成
-        if (isAddress) {
+        // 地址打印 / 快递单：元素回填统一走编辑上下文模块，由表单标题与字段结构生成
+        if (isAddressLike) {
           var createContext = buildTemplateEditContext({
             record: this.record || {},
             rows: this.detailRows,
             fields: buildAddressAttrs(this.record),
-            title: ADDRESS_FORM_TITLE,
+            title: this.type === 'express' ? EXPRESS_FORM_TITLE : ADDRESS_FORM_TITLE,
             includeProductAttributes: true
           })
           payload.record = createContext.record
@@ -3950,14 +3937,14 @@
         // 小票：编辑页只加载模板布局，不携带单据业务数据
         var isReceipt = this.type === 'receipt'
         // 商品标签/小票编辑统一只接收模板结构与品类标识，不带入业务值。
-        var isAddress = this.type === 'address'
-        // 地址打印：元素回填统一由地址表单的标题与字段结构生成
+        var isAddressLike = this.type === 'address' || this.type === 'express'
+        // 地址打印 / 快递单：元素回填统一由地址表单的标题与字段结构生成
         var editContext = buildTemplateEditContext({
           record: this.record,
           rows: this.detailRows,
-          fields: isAddress ? buildAddressAttrs(this.record) : this.allAttrs,
-          title: isAddress ? ADDRESS_FORM_TITLE : undefined,
-          includeProductAttributes: isAddress || this.type === 'label' || this.type === 'receipt' || this.type === 'delivery',
+          fields: isAddressLike ? buildAddressAttrs(this.record) : this.allAttrs,
+          title: isAddressLike ? (this.type === 'express' ? EXPRESS_FORM_TITLE : ADDRESS_FORM_TITLE) : undefined,
+          includeProductAttributes: isAddressLike || this.type === 'label' || this.type === 'receipt' || this.type === 'delivery',
           productFields: this.type === 'label' ? buildFormFieldAttrs('label', { record: this.record, sku: this.sku }) : [],
           specBlocks: this.template && this.template.specBlocks
         })
@@ -3972,11 +3959,11 @@
         this.visible = false
         // 弹层直达方式（无父组件监听 edit）→ 直接打开标准标签编辑弹层页面
         if (this.directEntry && !(this.$listeners && this.$listeners.edit)) {
-          var businessType = (isAddress || isReceipt) ? '' : (this.type === 'delivery' ? 'delivery' : (this.type === 'member' ? 'member' : 'product'))
+          var businessType = (isAddressLike || isReceipt) ? '' : (this.type === 'delivery' ? 'delivery' : (this.type === 'member' ? 'member' : 'product'))
           this.$refs.labelEditor.open({
             type: this.type || 'label',
             businessType: businessType,
-            provider: isReceipt ? '' : ((this.template && this.template.provider) || (isAddress ? '' : (this.type === 'delivery' ? 'sales.delivery' : (this.type === 'member' ? 'table.jsh_supplier' : 'product.label')))),
+            provider: isReceipt ? '' : ((this.template && this.template.provider) || (isAddressLike ? '' : (this.type === 'delivery' ? 'sales.delivery' : (this.type === 'member' ? 'table.jsh_supplier' : 'product.label')))),
             templateId: payload.templateId || null,
             record: record || {},
             sku: {},

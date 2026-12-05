@@ -10,13 +10,15 @@ import deliveryForm from './deliveryForm'
 import receiptForm from './receiptForm'
 import memberForm from './memberForm'
 import addressForm from './addressForm'
+import expressForm from './expressForm'
 
 const FORM_CONFIGS = {
   label: labelForm,
   delivery: deliveryForm,
   receipt: receiptForm,
   member: memberForm,
-  address: addressForm
+  address: addressForm,
+  express: expressForm
 }
 
 /** 按模板类型取表单配置，未知类型回退商品标签 */

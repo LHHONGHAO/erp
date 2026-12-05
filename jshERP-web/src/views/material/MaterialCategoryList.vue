@@ -69,12 +69,11 @@
           <div class="mcl-card-title">类别规格设置</div>
           <div v-for="(module, mIndex) in specModules" :key="mIndex" class="mcl-spec-card">
             <div class="mcl-spec-head">
-              <a-input v-model="module.name" class="mcl-spec-name" placeholder="规格大类（商品规格卡片标题）" />
+              <div class="mcl-spec-switch">
+                <a-switch size="small" v-model="module.enableImage" />
+                <span>可添加规格图片</span>
+              </div>
               <a-icon type="delete" class="mcl-spec-del" @click="removeSpecModule(mIndex)" />
-            </div>
-            <div class="mcl-spec-switch">
-              <a-switch size="small" v-model="module.enableImage" />
-              <span>可添加规格图片</span>
             </div>
             <div v-for="(child, childIndex) in module.childNames" :key="childIndex" class="mcl-spec-value">
               <a-input
@@ -187,10 +186,11 @@
           <!-- 当前类别规格配置：仅二级及以下类目维护，一级类目无规格值 -->
           <a-form-item :labelCol="labelCol" :wrapperCol="wrapperCol" label="类别规格设置" v-if="hasSelectedCategory && !isTopLevelCategory">
             <div v-for="(module, mIndex) in specModules" :key="mIndex" style="border:1px solid #eee;border-radius:4px;padding:10px;margin-top:10px;">
-              <div style="display:flex;align-items:center;gap:8px;">
-                <a-input v-model="module.name" style="width:220px" placeholder="请输入规格大类（即商品规格卡片标题）" />
-                <a-switch size="small" v-model="module.enableImage" />
-                <span>可添加规格图片</span>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <a-switch size="small" v-model="module.enableImage" />
+                  <span>可添加规格图片</span>
+                </div>
                 <a-button type="link" size="small" @click="removeSpecModule(mIndex)"><a-icon type="delete" /></a-button>
               </div>
               <div style="margin:8px 0 0 4px;">
@@ -589,23 +589,13 @@ export default {
           // 一级类目无规格值：不校验规格，也不覆盖已有规格配置
           if (!this.isTopLevelCategory) {
             const configuredModules = this.specModules.map(item => ({
-              name: (item.name || '').trim(),
               enableImage: !!item.enableImage,
               childNames: (item.childNames || []).map(name => (name || '').trim()).filter(Boolean)
             }))
-            if (configuredModules.some(item => !item.name)) {
-              this.$message.warning('请填写所有规格名称')
-              return
-            }
-            const names = configuredModules.map(item => item.name.toLowerCase())
-            if (new Set(names).size !== names.length) {
-              this.$message.warning('规格名称不能重复')
-              return
-            }
-            // 每个规格大类（商品规格卡片标题）下至少需要一个子规格
-            const emptyChildModule = configuredModules.find(item => item.childNames.length === 0)
-            if (emptyChildModule) {
-              this.$message.warning('规格大类「' + emptyChildModule.name + '」至少需要一个子规格')
+            // 每个规格下至少需要一个子规格
+            const emptyChildIndex = configuredModules.findIndex(item => item.childNames.length === 0)
+            if (emptyChildIndex !== -1) {
+              this.$message.warning('第' + (emptyChildIndex + 1) + '个规格至少需要一个子规格')
               return
             }
             for (let i = 0; i < configuredModules.length; i++) {
@@ -729,12 +719,12 @@ export default {
         const parsed = JSON.parse(config)
         if (!Array.isArray(parsed)) return []
         return parsed.map(item => typeof item === 'string'
-          ? { name: item, enableImage: false, childNames: [] }
-          : { name: item.name || '', enableImage: !!item.enableImage, childNames: Array.isArray(item.childNames) ? item.childNames.slice() : [] })
+          ? { enableImage: false, childNames: [item] }
+          : { enableImage: !!item.enableImage, childNames: Array.isArray(item.childNames) ? item.childNames.slice() : [] })
       } catch (e) { return [] }
     },
     addSpecModule() {
-      this.specModules.push({ name: '', enableImage: false, childNames: [] })
+      this.specModules.push({ enableImage: false, childNames: [] })
     },
     addChildSpec(index) { this.$set(this.specModules[index], 'childNames', (this.specModules[index].childNames || []).concat([''])) },
     removeChildSpec(index, childIndex) { this.specModules[index].childNames.splice(childIndex, 1) },
@@ -1028,11 +1018,7 @@ export default {
 .mcl-spec-head {
   display: flex;
   align-items: center;
-}
-
-.mcl-spec-name {
-  flex: 1 1 auto;
-  min-width: 0;
+  justify-content: space-between;
 }
 
 .mcl-spec-del {
@@ -1045,7 +1031,6 @@ export default {
 .mcl-spec-switch {
   display: flex;
   align-items: center;
-  margin-top: 10px;
   font-size: 14px;
   color: #333;
 }
@@ -1167,13 +1152,19 @@ export default {
   flex: 0 0 76px;
   width: 76px !important;
   max-width: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
   padding-right: 8px;
-  line-height: 24px;
+  /* 与输入框同高：标题与输入值同一基线 */
+  line-height: 32px;
   text-align: left;
 }
 
 .mcl-page .mcl-form .ant-form-item-label > label {
-  font-size: 15px;
+  /* 与输入框字号保持一致（移动端全局输入字号 16px） */
+  font-size: 16px;
+  line-height: 32px;
   color: #333;
   white-space: nowrap;
 }

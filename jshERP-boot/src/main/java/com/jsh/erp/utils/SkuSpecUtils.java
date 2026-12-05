@@ -14,12 +14,9 @@ import java.util.List;
  * 三条硬性约定（交接文档红线）：
  * 1. spec_json / spec_summary 必须由后端生成，严禁前端传入
  * 2. 拼接顺序必须统一按 sort_no 排序，否则组合搜索会失效
- * 3. 格式固定：spec_summary = 颜色:红;尺码:L（英文冒号分号，无空格）
+ * 3. 格式固定：spec_summary = 红;L（仅规格值，英文分号，无空格）
  */
 public class SkuSpecUtils {
-
-    /** 摘要中规格名与规格值的分隔符 */
-    public static final String SUMMARY_NAME_VALUE_SEPARATOR = ":";
 
     /** 摘要中规格项之间的分隔符 */
     public static final String SUMMARY_ITEM_SEPARATOR = ";";
@@ -42,7 +39,7 @@ public class SkuSpecUtils {
             if (spec == null) {
                 continue;
             }
-            if (isBlank(spec.getSpecName()) || isBlank(spec.getSpecValue())) {
+            if (isBlank(spec.getSpecValue())) {
                 continue;
             }
             list.add(spec);
@@ -52,13 +49,12 @@ public class SkuSpecUtils {
     }
 
     /**
-     * 生成前端渲染用 JSON：[{"name":"颜色","value":"红"}]
+     * 生成前端渲染用 JSON：[{"value":"红"}]
      */
     public static String buildSpecJson(List<SkuSpec> specs) {
         JSONArray array = new JSONArray();
         for (SkuSpec spec : sortBySortNo(specs)) {
             JSONObject item = new JSONObject(true);
-            item.put("name", spec.getSpecName().trim());
             item.put("value", spec.getSpecValue().trim());
             if (spec.getImageUrl() != null && !spec.getImageUrl().trim().isEmpty()) {
                 item.put("image", spec.getImageUrl().trim());
@@ -69,7 +65,7 @@ public class SkuSpecUtils {
     }
 
     /**
-     * 生成搜索用摘要：颜色:红;尺码:L
+     * 生成搜索用摘要：红;L
      */
     public static String buildSpecSummary(List<SkuSpec> specs) {
         StringBuilder builder = new StringBuilder();
@@ -77,9 +73,7 @@ public class SkuSpecUtils {
             if (builder.length() > 0) {
                 builder.append(SUMMARY_ITEM_SEPARATOR);
             }
-            builder.append(spec.getSpecName().trim())
-                   .append(SUMMARY_NAME_VALUE_SEPARATOR)
-                   .append(spec.getSpecValue().trim());
+            builder.append(spec.getSpecValue().trim());
         }
         return builder.toString();
     }

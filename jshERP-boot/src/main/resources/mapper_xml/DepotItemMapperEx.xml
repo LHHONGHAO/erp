@@ -49,6 +49,11 @@
         <result column="wholesaleDecimal" jdbcType="DECIMAL" property="wholesaleDecimal" />
         <result column="lowDecimal" jdbcType="DECIMAL" property="lowDecimal" />
         <result column="stock" jdbcType="DECIMAL" property="stock" />
+        <result column="combo_name" jdbcType="VARCHAR" property="comboName" />
+        <result column="combo_group" jdbcType="VARCHAR" property="comboGroup" />
+        <result column="combo_qty" jdbcType="DECIMAL" property="comboQty" />
+        <result column="comboSpec" jdbcType="VARCHAR" property="comboSpec" />
+        <result column="comboTitle" jdbcType="VARCHAR" property="comboTitle" />
     </resultMap>
 
     <resultMap extends="com.jsh.erp.datasource.mappers.DepotItemMapper.BaseResultMap" id="ResultByMaterial" type="com.jsh.erp.datasource.entities.DepotItemVo4WithInfoEx">
@@ -356,10 +361,14 @@
         m.brand, dp1.name DepotName,dp2.name AnotherDepotName, m.bar_code barCode, me.purchase_decimal,
         mc.name categoryName, me.sku_code skuCode, m.unit commodityUnit, me.id meId,
         me.commodity_decimal commodityDecimal, me.wholesale_decimal wholesaleDecimal, me.low_decimal lowDecimal,
+        cs.spec_summary comboSpec,
+        c.name comboTitle,
         IFNULL(s.current_stock,0) as stock
         from jsh_depot_item di
         left join jsh_material m on di.material_id=m.id  and ifnull(m.delete_flag,'0') !='1'
         left join sku me on me.id=di.sku_id  and me.deleted_at is null
+        left join jsh_combo_sku cs on cs.id=di.combo_sku_id and cs.tenant_id=di.tenant_id and ifnull(cs.delete_flag,'0') !='1'
+        left join jsh_combo c on c.id=di.combo_id and c.tenant_id=di.tenant_id and ifnull(c.delete_flag,'0') !='1'
         left join jsh_material_category mc on m.category_id = mc.id and ifnull(mc.delete_Flag,'0') !='1'
         left join (select sku_id, sum(current_number) as current_stock
                    from jsh_material_current_stock
@@ -925,7 +934,9 @@
 
     <select id="findStockWarningCount" parameterType="com.jsh.erp.datasource.entities.DepotItemExample" resultMap="ResultStockWarningCount">
         select m.id MId, m.name MName, m.bar_code, m.mfrs MMfrs, m.brand,
-        m.standard MStandard, m.model MModel, m.enabled,
+        (select s.spec_summary from sku s where s.spu_id=m.id and s.deleted_at is null
+                order by s.default_flag desc, s.id limit 1) MStandard,
+        m.enabled,
         m.other_field1 MOtherField1,m.other_field2 MOtherField2,m.other_field3 MOtherField3,d.name depotName,
         m.unit MaterialUnit, m.unit unit_name,mcs.current_number,
         mis.low_safe_stock, mis.high_safe_stock,
@@ -937,26 +948,24 @@
                 where me2.spu_id = m.id and me2.deleted_at is null
                   and me2.image_url is not null and me2.image_url != ''
                 order by me2.default_flag desc, me2.id limit 1)) as imgName
-        from jsh_material m
-        left join sku me on me.spu_id=m.id and me.deleted_at is null
-        left join jsh_material_initial_stock mis on mis.material_id=m.id and ifnull(mis.delete_Flag,'0') !='1'
-        left join jsh_material_current_stock mcs on mcs.material_id=m.id and ifnull(mcs.delete_Flag,'0') !='1'
-
-        left join jsh_depot d on d.id=mis.depot_id and ifnull(d.delete_flag,'0') !='1'
+        from jsh_material_current_stock mcs
+        join jsh_material m on m.id=mcs.material_id
+        left join jsh_material_initial_stock mis on mis.material_id=m.id and mis.depot_id=mcs.depot_id and ifnull(mis.delete_Flag,'0') !='1'
+        left join jsh_depot d on d.id=mcs.depot_id and ifnull(d.delete_flag,'0') !='1'
         where 1=1
-        and me.default_flag=1
+        and ifnull(mcs.delete_flag,'0') !='1'
         and ifnull(m.delete_flag,'0') !='1'
-        and mis.depot_id=mcs.depot_id
         and ((ifnull(mis.low_safe_stock,0)!=0 and mcs.current_number &lt; ifnull(mis.low_safe_stock,0))
             or (ifnull(mis.low_safe_stock,0)=0 and ifnull(mcs.current_number,0) &lt; 3)
             or (ifnull(mis.high_safe_stock,0)!=0 and mcs.current_number > ifnull(mis.high_safe_stock,0)))
         <if test="materialParam != null and materialParam !=''">
             <bind name="bindKey" value="'%'+materialParam+'%'"/>
             and (m.bar_code like #{bindKey} or m.name like #{bindKey} or m.mnemonic like #{bindKey} or m.mfrs like #{bindKey} or m.brand like #{bindKey} or m.other_field1 like #{bindKey}
-            or m.other_field2 like #{bindKey} or m.other_field3 like #{bindKey})
+            or m.other_field2 like #{bindKey} or m.other_field3 like #{bindKey}
+            or exists (select 1 from sku s where s.spu_id=m.id and s.deleted_at is null and s.spec_summary like #{bindKey}))
         </if>
         <if test="depotList.size()>0">
-            and mis.depot_id in
+            and mcs.depot_id in
             <foreach collection="depotList" item="item" index="index" separator="," open="(" close=")">
                 #{item}
             </foreach>
@@ -976,26 +985,24 @@
     <select id="findStockWarningCountTotal" resultType="java.lang.Integer">
         select count(1) from
         (select m.id
-        from jsh_material m
-        left join sku me on me.spu_id=m.id and me.deleted_at is null
-        left join jsh_material_initial_stock mis on mis.material_id=m.id and ifnull(mis.delete_Flag,'0') !='1'
-        left join jsh_material_current_stock mcs on mcs.material_id=m.id and ifnull(mcs.delete_Flag,'0') !='1'
-
-        left join jsh_depot d on d.id=mis.depot_id and ifnull(d.delete_flag,'0') !='1'
+        from jsh_material_current_stock mcs
+        join jsh_material m on m.id=mcs.material_id
+        left join jsh_material_initial_stock mis on mis.material_id=m.id and mis.depot_id=mcs.depot_id and ifnull(mis.delete_Flag,'0') !='1'
+        left join jsh_depot d on d.id=mcs.depot_id and ifnull(d.delete_flag,'0') !='1'
         where 1=1
-        and me.default_flag=1
+        and ifnull(mcs.delete_flag,'0') !='1'
         and ifnull(m.delete_flag,'0') !='1'
-        and mis.depot_id=mcs.depot_id
         and ((ifnull(mis.low_safe_stock,0)!=0 and mcs.current_number &lt; ifnull(mis.low_safe_stock,0))
             or (ifnull(mis.low_safe_stock,0)=0 and ifnull(mcs.current_number,0) &lt; 3)
             or (ifnull(mis.high_safe_stock,0)!=0 and mcs.current_number > ifnull(mis.high_safe_stock,0)))
         <if test="materialParam != null and materialParam !=''">
             <bind name="bindKey" value="'%'+materialParam+'%'"/>
             and (m.bar_code like #{bindKey} or m.name like #{bindKey} or m.mnemonic like #{bindKey} or m.mfrs like #{bindKey} or m.brand like #{bindKey} or m.other_field1 like #{bindKey}
-            or m.other_field2 like #{bindKey} or m.other_field3 like #{bindKey})
+            or m.other_field2 like #{bindKey} or m.other_field3 like #{bindKey}
+            or exists (select 1 from sku s where s.spu_id=m.id and s.deleted_at is null and s.spec_summary like #{bindKey}))
         </if>
         <if test="depotList.size()>0">
-            and mis.depot_id in
+            and mcs.depot_id in
             <foreach collection="depotList" item="item" index="index" separator="," open="(" close=")">
                 #{item}
             </foreach>

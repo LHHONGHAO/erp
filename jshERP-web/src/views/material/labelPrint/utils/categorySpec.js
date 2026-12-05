@@ -22,10 +22,9 @@ export const LABEL_SPEC_KEY = 'label_spec'
  * 例：四件套商品读取「颜色」「被套」两个规格值，
  *     打印到规格元素时输出「颜色值/被套值」。
  */
-const CATEGORY_SPEC_MAP = {
-  四件套: ['颜色', '被套'],
-  三件套: ['颜色', '床单']
-}
+// 规格名已从业务数据移除，不再按一级类目硬编码读取某个「规格名」，
+// 统一由 resolveCategorySpecText 汇总商品行的全部规格值输出。
+const CATEGORY_SPEC_MAP = {}
 
 /** 取一级类目对应的规格名称列表，未配置返回空数组 */
 function resolveCategorySpecNames(categoryName) {
@@ -146,7 +145,7 @@ export function resolveCategorySpecText(categoryName, blocks) {
  *    按它在 sourceValues 中的位置读取商品规格值的同一位置；
  * 3. 商品规格值用 / 连接多个子规格（220x240cm/260x270cm/48x74cm）时，先按 / 拆开再按位置取。
  *
- * @param {Array} defs 模板映射表 [{ name, sourceName, values: [已选规格值], sourceValues: [...] }]
+ * @param {Array} defs 模板映射表 [{ blockNo, values: [已选规格值], sourceValues: [...] }]（兼容旧模板的 name）
  * @param {Array} blocks 商品行规格块 [{ name, values: [] }]
  * @returns {Array} 命中的规格值（按映射顺序去重）
  */
@@ -186,13 +185,19 @@ export function pickSpecValuesFromDefs(defs, blocks) {
       ? def.values.map(function(value) { return String(value == null ? '' : value).trim() }).filter(Boolean)
       : []
     if (!selected.length) return
-    const name = String(def.name == null ? '' : def.name).trim()
-    const sourceName = String(def.sourceName == null ? '' : def.sourceName).trim()
-    // 规格名可能被编辑器重命名：同时按配置名匹配商品行的规格块
-    const block = list.filter(function(item) {
-      const blockName = item && String(item.name == null ? '' : item.name).trim()
-      return !!blockName && (blockName === name || (!!sourceName && blockName === sourceName))
-    })[0]
+    // 规格名已移除：优先按模板块序号位置取商品行规格块
+    let block = def.blockNo != null ? list[Number(def.blockNo) - 1] : null
+    // 兼容旧模板：仍带规格名时按名称匹配商品行规格块
+    if (!block) {
+      const name = String(def.name == null ? '' : def.name).trim()
+      const sourceName = String(def.sourceName == null ? '' : def.sourceName).trim()
+      if (name || sourceName) {
+        block = list.filter(function(item) {
+          const blockName = item && String(item.name == null ? '' : item.name).trim()
+          return !!blockName && (blockName === name || (!!sourceName && blockName === sourceName))
+        })[0]
+      }
+    }
     const actualValues = blockValues(block)
     const actualParts = splitParts(actualValues)
     const sourceValues = (Array.isArray(def.sourceValues) && def.sourceValues.length
@@ -220,11 +225,7 @@ export function pickSpecValuesFromDefs(defs, blocks) {
         else if (actualValues.length === 1) push(actualValues[0])
         return
       }
-      // 选中的是另一个规格名：读取该规格的全部值
-      const byName = list.filter(function(item) {
-        return item && String(item.name == null ? '' : item.name).trim() === value
-      })[0]
-      if (byName) blockValues(byName).forEach(push)
+      // 选中的是已移除的规格名或其它值：不再按名称二次查找，避免重新引入规格名依赖
     })
   })
   return picked
@@ -254,11 +255,12 @@ function uniqueTexts(list) {
  * [
  *   {
  *     categoryId: '100', categoryName: '被芯', memberIds: ['100', '101'],
- *     specs: [{ name: '尺寸', values: ['200*230'], sourceName: '尺寸', sourceValues: ['150*200', '200*230'] }]
+ *     specs: [{ blockNo: 1, values: ['200*230'], sourceValues: ['150*200', '200*230'] }]
  *   }
  * ]
  *
- * 语义：该标签从哪个类别读取哪个规格的哪些值；不在表内的类别 / 规格 / 值不加载业务数据。
+ * 规格名已从业务移除：规格身份改用 blockNo（类别内第几个规格块，从 1 开始），
+ * 不再保存 / 读取任何规格名称。语义：该标签从哪个类别读取哪几个位置的哪些值。
  */
 export function normalizeSpecMapping(input) {
   var groups = []
@@ -284,18 +286,22 @@ export function normalizeSpecMapping(input) {
     uniqueTexts(group.memberIds || group.categoryMemberIds).forEach(function(id) {
       if (target.memberIds.indexOf(id) === -1) target.memberIds.push(id)
     })
-    ;(Array.isArray(group.specs) ? group.specs : []).forEach(function(spec) {
+    ;(Array.isArray(group.specs) ? group.specs : []).forEach(function(spec, index) {
       if (!spec) return
-      var name = toText(spec.name)
-      if (!name) return
-      var exist = target.specs.filter(function(item) { return item.name === name })[0]
+      // 规格名已移除：规格身份按 blockNo（类别内位置），缺省用数组下标兜底
+      var blockNo = Number(spec.blockNo)
+      if (!blockNo || blockNo < 1) blockNo = index + 1
+      var exist = target.specs.filter(function(item) { return item.blockNo === blockNo })[0]
       if (!exist) {
-        exist = { name: name, values: [], sourceName: toText(spec.sourceName) || name, sourceValues: [] }
+        exist = { blockNo: blockNo, values: [], sourceValues: [] }
         target.specs.push(exist)
       }
       exist.values = uniqueTexts(exist.values.concat(spec.values))
       exist.sourceValues = uniqueTexts(exist.sourceValues.concat(spec.sourceValues || spec.values))
     })
+  })
+  groups.forEach(function(group) {
+    group.specs.sort(function(a, b) { return a.blockNo - b.blockNo })
   })
   return groups.filter(function(group) {
     return group.specs.some(function(spec) { return spec.values.length > 0 })
@@ -314,15 +320,13 @@ export function specMappingHasSelection(mapping) {
 export function flattenSpecMapping(mapping) {
   var blocks = []
   normalizeSpecMapping(mapping).forEach(function(group) {
-    group.specs.forEach(function(spec, index) {
+    group.specs.forEach(function(spec) {
       blocks.push({
         categoryId: group.categoryId,
         categoryName: group.categoryName,
         categoryMemberIds: group.memberIds.slice(),
-        blockNo: index + 1,
-        name: spec.name,
+        blockNo: spec.blockNo,
         values: spec.values.slice(),
-        sourceName: spec.sourceName || spec.name,
         sourceValues: spec.sourceValues.slice()
       })
     })

@@ -208,9 +208,18 @@
     </select>
 
     <select id="findSaleItemList" resultType="com.jsh.erp.datasource.vo.SaleItemReportVo">
-        select dh.number number,
+        select dh.id billId,
+               dh.number number,
+               dh.status status,
                date_format(dh.oper_time, '%Y-%m-%d %H:%i') operTime,
+               u.username userName,
+               ifnull(nullif(sp.contacts,''), nullif(sp.supplier,'')) customerName,
                m.name mname, di.sku sku,
+               di.combo_name comboName,
+               c.name comboTitle,
+               di.combo_group comboGroup,
+               di.combo_qty comboQty,
+               cs.spec_summary comboSpec,
                coalesce(s.image_url, (select s2.image_url from sku s2
                        where s2.tenant_id=di.tenant_id and s2.spu_id=di.material_id
                        and s2.image_url is not null and s2.image_url &lt;&gt; '' and s2.deleted_at is null limit 1), '') imgName,
@@ -227,6 +236,10 @@
         from jsh_depot_head dh
         join jsh_depot_item di on di.header_id=dh.id and ifnull(di.delete_flag,'0')!='1'
         left join jsh_material m on m.id=di.material_id and ifnull(m.delete_flag,'0')!='1'
+        left join jsh_user u on u.id=dh.creator and ifnull(u.delete_flag,'0')!='1'
+        left join jsh_supplier sp on sp.id=dh.organ_id and ifnull(sp.delete_flag,'0')!='1'
+        left join jsh_combo_sku cs on cs.id=di.combo_sku_id and cs.tenant_id=di.tenant_id and ifnull(cs.delete_flag,'0')!='1'
+        left join jsh_combo c on c.id=di.combo_id and c.tenant_id=di.tenant_id and ifnull(c.delete_flag,'0')!='1'
         left join sku s on s.tenant_id=di.tenant_id and s.id=di.sku_id and s.deleted_at is null
         where dh.type='出库' and dh.sub_type in ('销售','零售')
         and ifnull(dh.delete_flag,'0')!='1'

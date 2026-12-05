@@ -7,7 +7,7 @@
  * 3. 表格/组合元素实际变高后，位于其下方的其他元素整体顺移，保持原有相对间距；
  * 4. 只做运行时重排，不回写模板里保存的坐标。
  */
-import { parseGoodsSpecBlocks, specBlocksFromRow, parseSpecItemKey, isSpecItemKey, specNameKey, specValueKey, formatSpecName } from './goodsSpecBlocks'
+import { parseGoodsSpecBlocks, specBlocksFromRow, parseSpecItemKey, isSpecItemKey, specNameKey, specValueKey, isComboSpecBlocks, comboSpecTextFromBlocks } from './goodsSpecBlocks'
 import { pickMappedSpecValues, resolveCategorySpecText, pickSpecValuesFromDefs, resolveSpecTextFromDefs, LABEL_CATEGORY_KEY, LABEL_SPEC_KEY } from './categorySpec'
 
 export const GOODS_TABLE_KEY = 'goods_table'
@@ -116,7 +116,7 @@ function receiptItemValue(row, key) {
 /**
  * 小票商品明细 → 逐件、逐字段的独立元素
  * 每件商品占一行，字段按列坐标摆放，均可在编辑页单独选中修改；
- * 规格按「规格名 + N 个规格值」的规格块拆分，名称与每个值各自控制显隐
+ * 规格按「N 个规格值」的规格块拆分，每个值独立控制显隐
  *
  * @param {Object} options rows / paperWidth / x / y / fontSize / lineHeight / gap / specBlocks
  * @returns {{attrs:Array, styles:Object, keys:Array, height:number}}
@@ -124,7 +124,7 @@ function receiptItemValue(row, key) {
 function buildReceiptItemElements(options) {
   const opts = options || {}
   const rows = (opts.rows || []).filter(hasGoodsValue)
-  // 编辑态传入模板保存的规格块（只含属性名），仅用于单行编辑占位；
+  // 编辑态传入模板保存的规格块（只含规格值），仅用于单行编辑占位；
   // 打印路径不传，多行数据仍按各自单据规格拆分
   const presetBlocks = opts.useSpecBlockPreset && Array.isArray(opts.specBlocks) && opts.specBlocks.length && rows.length === 1
     ? opts.specBlocks
@@ -169,7 +169,7 @@ function buildReceiptItemElements(options) {
     // 若仍放在窄的 spec 列测量、再套用模板里较宽的规格元素，预览会按窄列算出多行高度，
     // 实际却按宽框显示成单行，导致商品行之间出现大段空白。
     const specCol = { x: 12, width: Math.max(90, paperWidth - 40) }
-    // 规格块：1 个规格名 + N 个规格值，每个规格值独占一行，均可独立控制显隐
+    // 规格块：N 个规格值，每个规格值独占一行，均可独立控制显隐
     let specOffset = 0
     const categoryOffsets = {}
     let rowSpecBlocks = presetBlocks || null
@@ -178,15 +178,18 @@ function buildReceiptItemElements(options) {
       const categoryDefinitions = opts.specBlocks.filter(function(block) { return String(block.categoryId) === String(rowCategoryId) })
       if (categoryDefinitions.length) {
         const actualBlocks = parseGoodsSpecBlocks(row)
-        const actualValues = {}
-        actualBlocks.forEach(function(block) {
-          actualValues[block.name] = (actualValues[block.name] || []).concat(block.values || [])
-        })
-        rowSpecBlocks = categoryDefinitions.map(function(definition) {
-        const children = Array.isArray(definition.sourceValues) ? definition.sourceValues : (Array.isArray(definition.values) ? definition.values : [])
+        // 规格名已移除：按商品行规格块的先后位置取值，不再按名称匹配
+        rowSpecBlocks = categoryDefinitions.map(function(definition, defIndex) {
+          const actual = actualBlocks[defIndex] || {}
+          const actualValues = Array.isArray(actual.values) ? actual.values : []
+          const children = Array.isArray(definition.sourceValues) ? definition.sourceValues : (Array.isArray(definition.values) ? definition.values : [])
           const values = children.length
-            ? children.map(function(child) { return (actualValues[child] || [''])[0] || '' })
-            : (actualValues[definition.name] || [])
+            ? children.map(function(child, childIndex) {
+              if (actualValues.length === children.length) return actualValues[childIndex] || ''
+              if (actualValues.length === 1) return actualValues[0] || ''
+              return actualValues[childIndex] || ''
+            })
+            : actualValues
           return Object.assign({}, definition, { values: values, valueNames: definition.values || children, sourceValues: children })
         })
       }
@@ -203,60 +206,37 @@ function buildReceiptItemElements(options) {
     const specLayout = opts.specField ? [] : (rowSpecBlocks || parseGoodsSpecBlocks(row)).map(function(block, blockIndex) {
       const blockNo = Number(block.blockNo) || blockIndex + 1
       const categoryId = block.categoryId
-      const blockIdentity = block.sourceName || block.name
-      // 分隔符跟随规格名：不要名称时只剩值，不会留下孤立的冒号
-      const nameText = formatSpecName(block.name)
-      // 与编辑器 buildCategorySpecEditAttrs 使用相同的 32% / 68% 规格块列宽。
-      const nameKey = specNameKey(index, blockNo, categoryId, categoryId != null ? blockIdentity : null)
-      const nameOverride = overrideFor(nameKey)
-      const labelWidth = nameText
-        ? (nameOverride.width > 0 ? nameOverride.width : Math.max(28, Math.round(specCol.width * 0.32)))
-        : 0
-      const defaultValueWidth = Math.max(8, specCol.width - labelWidth)
+      // 规格名已移除：不再生成名称元素，规格值独占整块宽度
+      const valueWidth = specCol.width
       const values = Array.isArray(block.values) ? block.values : []
       // 编辑态多品类规格是互斥的替代布局：每个品类从同一行起点排版，不能把品类 A 的块高累加到品类 B。
       const offsetKey = '__shared__'
       let top = categoryOffsets[offsetKey] || 0
       const blockStart = top
       const valueLayouts = []
-      if (!values.length) {
-        const height = Math.round(Math.max(linePx, measureTextLines(nameText, labelWidth, fontSize, false, 0) * linePx))
-        valueLayouts.push({ value: '', top: top, height: height, visible: keyVisible(nameKey) })
-        if (keyVisible(nameKey)) top += height
-      } else {
-        values.forEach(function(value, valueIndex) {
-          const valueIdentity = (block.sourceValues && block.sourceValues[valueIndex]) || (block.valueNames && block.valueNames[valueIndex]) || values[valueIndex]
-          const valueKey = specValueKey(index, blockNo, valueIndex + 1, categoryId, categoryId != null ? blockIdentity : null, categoryId != null ? valueIdentity : null)
-          const visible = keyVisible(valueKey) && value !== ''
-          const override = overrideFor(valueKey)
-          const valueWidth = override.width > 0 ? override.width : defaultValueWidth
-          const lines = Math.max(
-            valueIndex === 0 && nameText && keyVisible(nameKey) ? measureTextLines(nameText, labelWidth, fontSize, false, 0) : 1,
-            measureTextLines(value, valueWidth, fontSize, false, 0)
-          )
-          const height = Math.round(Math.max(linePx, lines * linePx))
-          valueLayouts.push({ value: value, top: top, height: height, visible: visible })
-          if (visible) top += height
-        })
-      }
-      const nameVisible = keyVisible(nameKey) && (values.length === 0 || values.some(function(value, valueIndex) {
-        const valueIdentity = (block.sourceValues && block.sourceValues[valueIndex]) || (block.valueNames && block.valueNames[valueIndex]) || value
-        return value !== '' && keyVisible(specValueKey(index, blockNo, valueIndex + 1, categoryId, categoryId != null ? blockIdentity : null, categoryId != null ? valueIdentity : null))
-      }))
+      values.forEach(function(value, valueIndex) {
+        const valueKey = specValueKey(index, blockNo, valueIndex + 1, categoryId)
+        const visible = keyVisible(valueKey) && value !== ''
+        const override = overrideFor(valueKey)
+        const width = override.width > 0 ? override.width : valueWidth
+        const lines = measureTextLines(value, width, fontSize, false, 0)
+        const height = Math.round(Math.max(linePx, lines * linePx))
+        valueLayouts.push({ value: value, top: top, height: height, visible: visible })
+        if (visible) top += height
+      })
       const layout = {
-        name: block.name,
-        nameText: nameText,
+        name: '',
+        nameText: '',
         categoryId: categoryId,
         categoryName: block.categoryName,
         blockNo: blockNo,
-        sourceName: block.sourceName || block.name,
         sourceValues: block.sourceValues || block.values,
         valueNames: block.valueNames || block.values,
-        labelWidth: labelWidth,
-        valueWidth: defaultValueWidth,
+        labelWidth: 0,
+        valueWidth: valueWidth,
         top: blockStart,
         height: Math.max(0, top - blockStart),
-        nameVisible: nameVisible,
+        nameVisible: false,
         values: valueLayouts
       }
       categoryOffsets[offsetKey] = top
@@ -307,7 +287,6 @@ function buildReceiptItemElements(options) {
         attr.categoryId = String(specMeta.categoryId)
         attr.categoryName = specMeta.categoryName || ''
         attr.specBlockNo = specMeta.blockNo
-        attr.specSourceName = specMeta.sourceName || ''
         attr.specSourceValues = specMeta.sourceValues || []
       }
       attrs.push(attr)
@@ -338,38 +317,16 @@ function buildReceiptItemElements(options) {
     }
     specLayout.forEach(function(block, blockIndex) {
       const blockNo = Number(block.blockNo) || blockIndex + 1
-      const blockIdentity = block.sourceName || block.name
-      if (block.labelWidth > 0) {
-        const firstVisibleValue = block.values.filter(function(value) { return value.visible })[0]
-        pushElement(
-          specNameKey(index, blockNo, block.categoryId, block.categoryId != null ? blockIdentity : null),
-          block.name,
-          block.nameText,
-          {
-            x: x + specCol.x,
-            y: cursor + block.top,
-            width: block.labelWidth,
-            height: firstVisibleValue ? firstVisibleValue.height : Math.max(linePx, block.height),
-            fontSize: fontSize,
-            fontWeight: 'normal',
-            letterSpacing: 0,
-            lineHeight: lineHeight
-          },
-          { categoryId: block.categoryId, categoryName: block.categoryName, blockNo: blockNo, sourceName: block.sourceName || block.name, sourceValues: block.sourceValues || block.values }
-        )
-      }
       block.values.forEach(function(layout, valueIndex) {
         if (!layout.value) return
         pushElement(
-          specValueKey(index, blockNo, valueIndex + 1, block.categoryId,
-            block.categoryId != null ? blockIdentity : null,
-            block.categoryId != null ? ((block.sourceValues && block.sourceValues[valueIndex]) || (block.valueNames && block.valueNames[valueIndex]) || layout.value) : null),
+          specValueKey(index, blockNo, valueIndex + 1, block.categoryId),
           block.valueNames && block.valueNames[valueIndex]
             ? block.valueNames[valueIndex]
             : ('规格值' + blockNo + (valueIndex > 0 ? '·' + (valueIndex + 1) : '')),
           layout.value,
           {
-            x: x + specCol.x + block.labelWidth,
+            x: x + specCol.x,
             y: cursor + layout.top,
             width: block.valueWidth,
             height: layout.height,
@@ -378,7 +335,7 @@ function buildReceiptItemElements(options) {
             letterSpacing: 0,
             lineHeight: lineHeight
           },
-          { categoryId: block.categoryId, categoryName: block.categoryName, blockNo: blockNo, sourceName: block.sourceName || block.name, sourceValues: block.sourceValues || block.values }
+          { categoryId: block.categoryId, categoryName: block.categoryName, blockNo: blockNo, sourceValues: block.sourceValues || block.values }
         )
       })
     })
@@ -1117,23 +1074,20 @@ function applyTextOverflow(options) {
 /** 商品行的规格块：优先 SKU 的 spec_json，其次带名称的 spec 文本，最后 spec1/2/3 */
 function productSpecBlocks(row) {
   const blocks = specBlocksFromRow(row)
-  if (blocks.some(function(block) { return block.name })) return blocks
+  if (blocks.length) return blocks
   return parseGoodsSpecBlocks(row)
 }
 
 /**
- * 行没有类目信息时，按规格名 / 已选规格值判断映射项是否命中该行
+ * 行没有类目信息时，按已选规格值判断映射项是否命中该行
  * 用于地址识别等多商品场景（行数据缺少 categoryId 时仍能各取各的规格）
  */
 function defMatchesRowSpec(def, blocks) {
   if (!def) return false
   const list = Array.isArray(blocks) ? blocks : []
-  const specName = String(def.sourceName || def.name || '').trim()
   const selected = (Array.isArray(def.values) ? def.values : []).map(String)
   return list.some(function(block) {
     if (!block) return false
-    const blockName = String(block.name || '').trim()
-    if (specName && blockName && blockName === specName) return true
     const values = (block.values || []).map(String)
     return selected.some(function(value) { return values.indexOf(value) > -1 })
   })
@@ -1143,12 +1097,16 @@ function defMatchesRowSpec(def, blocks) {
  * 单行商品 → 按模板规格映射解析出的类别名与规格文本。
  * 静态类别/规格标签的合并文本（buildSpecValuesFromRows）与商品数据块的逐件规格/类别字段
  * 共用这一份解析，保证两条输出链路对同一行商品取值一致。
- * 行无类目信息时按规格名 / 已选规格值判断映射项是否命中（defMatchesRowSpec）。
+ * 行无类目信息时按已选规格值判断映射项是否命中（defMatchesRowSpec）。
  */
 function resolveRowMappedCategorySpec(row, specBlocks, specMappingReady) {
   if (!row) return { category: '', spec: '' }
   const defs = Array.isArray(specBlocks) ? specBlocks : []
   const blocks = productSpecBlocks(row)
+  // 套餐商品：规格保存为「商品名（规格值/规格值）」组合串，直接按顺序输出，不套用品类映射
+  if (isComboSpecBlocks(blocks)) {
+    return { category: '', spec: comboSpecTextFromBlocks(blocks) }
+  }
   const rawCategoryId = row.categoryId != null ? row.categoryId : row.materialCategoryId
   const rowCategoryId = rawCategoryId != null && String(rawCategoryId).trim() !== '' ? rawCategoryId : null
   const rowCategoryName = row.categoryName != null ? String(row.categoryName).trim() : ''
@@ -1165,7 +1123,7 @@ function resolveRowMappedCategorySpec(row, specBlocks, specMappingReady) {
         def.categoryMemberIds.map(String).indexOf(String(rowCategoryId)) > -1
     }
     if (rowCategoryId == null) {
-      // 行没有类目属性：先按品类名兜底，再按规格名 / 已选规格值回退命中
+      // 行没有类目属性：先按品类名兜底，再按已选规格值回退命中
       if (rowCategoryName) return String(def.categoryName || '').trim() === rowCategoryName
       return defMatchesRowSpec(def, blocks)
     }
@@ -1200,6 +1158,7 @@ export function buildSpecValuesFromRows(rows, specBlocks, specMappingReady) {
     if (!row) return
     const index = rowIndex + 1
     const blocks = productSpecBlocks(row)
+    const comboRow = isComboSpecBlocks(blocks)
     // 空字符串的类目 ID 视为「无类目」，避免命中失败或误配到其它品类
     const rawCategoryId = row.categoryId != null ? row.categoryId : row.materialCategoryId
     const rowCategoryId = rawCategoryId != null && String(rawCategoryId).trim() !== '' ? rawCategoryId : null
@@ -1220,7 +1179,7 @@ export function buildSpecValuesFromRows(rows, specBlocks, specMappingReady) {
           def.categoryMemberIds.map(String).indexOf(String(rowCategoryId)) > -1
       }
       if (rowCategoryId == null) {
-        // 行没有类目属性：先按品类名兜底，再按规格名 / 已选规格值回退命中
+        // 行没有类目属性：先按品类名兜底，再按已选规格值回退命中
         if (rowCategoryName) return String(def.categoryName || '').trim() === rowCategoryName
         return defMatchesRowSpec(def, blocks)
       }
@@ -1231,24 +1190,20 @@ export function buildSpecValuesFromRows(rows, specBlocks, specMappingReady) {
     const mapped = resolveRowMappedCategorySpec(row, defs, specMappingReady)
     pushLine(categoryLines, mapped.category)
     pushLine(specLines, mapped.spec)
+    // 套餐商品没有品类规格块：规格已由组合串输出，跳过按品类映射的规格块
+    if (comboRow) return
     // 已建立映射表的模板只渲染已选规格；旧模板按商品行规格块顺序兜底
     const slots = specMappingReady ? rowDefs : (rowDefs.length ? rowDefs : blocks.map(function(block, i) {
       return Object.assign({}, block, { blockNo: i + 1 })
     }))
     slots.forEach(function(def, defIndex) {
       const blockNo = Number(def.blockNo) || defIndex + 1
-      // 映射表模式按规格名精确匹配商品行的规格块；旧模板按位置对应
-      const namedBlock = specMappingReady
-        ? blocks.filter(function(item) { return item && item.name === (def.sourceName || def.name) })[0]
-        : null
-      const block = namedBlock || blocks[blockNo - 1] || blocks[defIndex] || { name: '', values: [] }
+      // 规格名已移除：按块序号位置对应商品行规格块
+      const block = blocks[blockNo - 1] || blocks[defIndex] || { name: '', values: [] }
       const categoryId = def.categoryId
-      const identity = def.sourceName || def.name
       const sourceValues = Array.isArray(def.sourceValues)
         ? def.sourceValues
         : (Array.isArray(def.values) ? def.values : [])
-      texts[specNameKey(index, blockNo, categoryId, categoryId != null ? identity : null)] =
-        formatSpecName(block.name || def.name)
       // 一级类目映射表：只有选中的规格值才读取业务数据
       const mappedValues = specMappingReady
         ? pickSpecValuesFromDefs([def], blocks)
@@ -1256,9 +1211,7 @@ export function buildSpecValuesFromRows(rows, specBlocks, specMappingReady) {
       ;(specMappingReady ? mappedValues : (mappedValues || block.values || [])).forEach(function(value, valueIndex) {
         let slot = sourceValues.indexOf(value)
         if (slot < 0) slot = valueIndex
-        const valueIdentity = sourceValues[slot] != null ? sourceValues[slot] : value
-        const valueKey = specValueKey(index, blockNo, slot + 1, categoryId,
-          categoryId != null ? identity : null, categoryId != null ? valueIdentity : null)
+        const valueKey = specValueKey(index, blockNo, slot + 1, categoryId)
         texts[valueKey] = value
       })
     })
@@ -1317,7 +1270,7 @@ export function resolveLabelLayout(options) {
     const value = values[key] == null ? '' : values[key]
     // 类别 / 规格为归一化标签，直接输出解析值，不再叠加属性名前缀
     const isNormalizedKey = key === LABEL_CATEGORY_KEY || key === LABEL_SPEC_KEY
-    // 规格名/子属性名本身就是显示文案，不再叠加 attrLabels 前缀，避免编辑态重复文本撑高元素。
+    // 规格值本身就是显示文案，不再叠加 attrLabels 前缀，避免编辑态重复文本撑高元素。
     texts[key] = (opts.editorMode && isSpecItemKey(key)) || isNormalizedKey
       ? value
       : (labels[key] ? labels[key] + ': ' + value : value)

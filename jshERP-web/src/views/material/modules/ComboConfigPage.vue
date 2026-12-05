@@ -45,33 +45,29 @@
           </div>
 
           <div v-if="group.items.length" class="cc-products">
-            <div
+            <mobile-product-card
               v-for="(item, idx) in group.items"
               :key="item.key"
-              class="cc-product">
-              <div class="cc-p-media" :class="{ 'is-show': group.showImage }">
+              class="cc-product"
+              :item="item"
+              :hide-image="!group.showImage"
+              :image-size="64"
+              :spec-line-height="18"
+              meta-full-width>
+              <template #nameExtra>
                 <span v-if="group.showImage && idx === 0" class="cc-p-badge">头图</span>
-                <img
-                  v-if="group.showImage && item.imgUrl"
-                  :src="item.imgUrl"
-                  class="cc-p-img"
-                  alt="" />
-                <a-icon v-else type="picture" class="cc-p-icon" />
-                <span v-if="group.showImage && !item.imgUrl" class="cc-p-media-label">商品图片</span>
-              </div>
-              <div class="cc-p-info">
-                <div class="cc-p-name">{{ item.name }}</div>
-                <div class="cc-p-attr"><span class="cc-p-k">规格：</span>{{ allSpecValues(item.spec) || '默认规格' }}</div>
-                <div class="cc-p-attr"><span class="cc-p-k">SKU：</span>{{ item.skuCode || '-' }}</div>
-                <div class="cc-p-bottom">
-                  <span class="cc-p-price">¥{{ money(item.price) }}</span>
-                  <span class="cc-p-stock">库存 {{ item.stock != null ? item.stock : '-' }}</span>
-                </div>
-              </div>
-              <button type="button" class="cc-p-del" @click.stop="removeProduct(group, item)">
-                <a-icon type="close" />
-              </button>
-            </div>
+              </template>
+              <template #metaExtra>
+                <span class="cc-p-attr">SKU：{{ item.skuCode || '-' }}</span>
+                <span class="cc-p-price">¥{{ money(item.price) }}</span>
+                <span class="cc-p-stock">库存 {{ item.stock != null ? item.stock : '-' }}</span>
+              </template>
+              <template #side>
+                <button type="button" class="cc-p-del" @click.stop="removeProduct(group, item)">
+                  <a-icon type="close" />
+                </button>
+              </template>
+            </mobile-product-card>
           </div>
 
           <div v-else class="cc-empty">还没有添加商品</div>
@@ -162,7 +158,9 @@
 <script>
 import MobileModalPage from '@/components/mobile/MobileModalPage'
 import MobileProductPickerV2 from '@/components/mobile/MobileProductPickerV2'
+import MobileProductCard from '@/components/mobile/MobileProductCard'
 import { getRowImgUrl, getSpecValueMerged } from '@/views/material/utils/materialDisplay'
+import { buildComboSpecLine } from '@/views/material/utils/goodsCardStandard'
 
 /**
  * 手机端套餐配置页
@@ -172,7 +170,7 @@ import { getRowImgUrl, getSpecValueMerged } from '@/views/material/utils/materia
  */
 export default {
   name: 'ComboConfigPage',
-  components: { MobileModalPage, MobileProductPickerV2 },
+  components: { MobileModalPage, MobileProductPickerV2, MobileProductCard },
   props: {
     visible: { type: Boolean, default: false },
     /** 编辑时传入套餐对象 */
@@ -232,19 +230,23 @@ export default {
         const key = items.map((item, groupIndex) => groupIndex + ':' + item.skuId).join('|')
         const originalTotal = items.reduce((sum, item) => sum + (Number(item.price) || 0), 0)
         const saved = this.skuPriceMap[key]
-        const specText = this.allSpecValues(items[0] ? items[0].spec : '') || '默认规格'
+        // 套餐规格约定：按组合顺序，第 N 个组合商品的组合串 → 规格N
+        // 组合串格式：商品名称（规格1值/规格2值...）
+        const specList = items.map(item => {
+          const name = String(item.name || '').trim() || '商品'
+          const spec = this.allSpecValues(item.spec)
+          return buildComboSpecLine(name, spec ? spec.split('/') : ['默认规格'])
+        })
+        const specText = specList.join(';')
         return {
           key,
           code: 'TC-' + this.pad(index + 1),
           title: String(this.form.name || '').trim() || '套餐商品',
-          // 每个组件商品一行：商品名（规格值1/规格值2...）
-          lines: items.map(item => {
-            const name = String(item.name || '').trim() || '商品'
-            const spec = this.allSpecValues(item.spec) || '默认规格'
-            return name + '（' + spec + '）'
-          }),
+          // 每个组件商品一行，与规格N取值一致
+          lines: specList,
           name: ((this.form.name || '') + ' ' + items.map(item => item.name).join('/')).trim(),
           spec: specText,
+          specs: specList,
           price: saved != null ? Number(saved) : this.round2(originalTotal),
           headImage: this.headImageOf(items),
           items
@@ -610,6 +612,8 @@ export default {
           code: sku.code,
           name: sku.name,
           spec: sku.spec,
+          // 各组合商品的规格串，后端按顺序写入「规格1、规格2…」
+          specs: sku.specs,
           price: Number(sku.price),
           headImage: sku.headImage,
           items: sku.items.map(item => ({
@@ -746,53 +750,20 @@ export default {
 }
 
 .cc-product {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 22px 10px 0;
+  display: block;
+  margin-bottom: 0;
+  padding: 10px 0;
   border-bottom: 1px solid #f2f4f8;
 }
 .cc-product:last-child {
   border-bottom: none;
 }
 
-.cc-p-media {
-  position: relative;
-  flex: none;
-  width: 72px;
-  height: 72px;
-  border-radius: 8px;
-  background: #f5f6f8;
-  color: #bfbfbf;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-.cc-p-media.is-show {
-  background: #eaf4ff;
-  color: #1890ff;
-}
-.cc-p-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 8px;
-  display: block;
-}
-.cc-p-icon {
-  font-size: 22px;
-}
-.cc-p-media-label {
-  font-size: 10px;
-}
 .cc-p-badge {
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  z-index: 1;
+  flex: none;
+  display: inline-block;
   height: 16px;
+  margin-left: 6px;
   padding: 0 5px;
   border-radius: 8px;
   background: #1890ff;
@@ -801,51 +772,30 @@ export default {
   line-height: 16px;
 }
 
-.cc-p-info {
+.cc-p-attr {
   flex: 1 1 auto;
   min-width: 0;
-}
-.cc-p-name {
-  font-size: 15px;
-  font-weight: 600;
-  color: #222;
-  line-height: 20px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding-right: 2px;
-}
-.cc-p-attr {
-  margin-top: 2px;
   font-size: 12px;
-  line-height: 17px;
+  line-height: 18px;
   color: #333;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.cc-p-k {
-  color: #8c8c8c;
-}
-.cc-p-bottom {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 5px;
-}
 .cc-p-price {
+  flex: none;
   font-size: 15px;
   font-weight: 600;
   color: #fa541c;
+  white-space: nowrap;
 }
 .cc-p-stock {
+  flex: none;
   font-size: 12px;
   color: #8c8c8c;
+  white-space: nowrap;
 }
 .cc-p-del {
-  position: absolute;
-  top: 8px;
-  right: 0;
   width: 20px;
   height: 20px;
   padding: 0;

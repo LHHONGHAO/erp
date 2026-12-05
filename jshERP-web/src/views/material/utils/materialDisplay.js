@@ -4,6 +4,8 @@
  */
 
 import { MATERIAL_COLUMNS } from '@/views/material/config/materialColumns'
+import { specBlocksFromRow, isComboSpecBlocks, comboSpecValuesFromBlocks } from '@/views/material/labelPrint/utils/goodsSpecBlocks'
+import { firstSpecValue, groupBillGoodsRows as groupBillGoodsRowsStandard } from '@/views/material/utils/goodsCardStandard'
 
 /**
  * 拼接 SKU 图片完整地址
@@ -11,13 +13,31 @@ import { MATERIAL_COLUMNS } from '@/views/material/config/materialColumns'
  */
 export function getSkuImgUrl(imgUrl) {
   if (!imgUrl) return ''
-  if (imgUrl.startsWith('http')) return imgUrl
+  // imgName 可能存储逗号分隔的多张图，展示统一取第一张
+  const path = String(imgUrl).split(',')[0].trim()
+  if (!path) return ''
+  if (path.startsWith('http') || path.startsWith('//')) return path
   const base = (window._CONFIG && window._CONFIG['domianURL']) ? window._CONFIG['domianURL'] : ''
   // 后端图片预览接口为 /systemConfig/static/**，imgUrl 存储的是相对路径
-  if (imgUrl.indexOf('systemConfig/static/') === -1) {
-    return base + '/systemConfig/static/' + imgUrl
+  // 去掉可能的开头斜杠，保证函数可重复调用（缩略图会在此基础上再调用一次），
+  // 否则会拼出 //systemConfig/... 被浏览器当成协议相对地址而加载失败
+  const relPath = path.replace(/^\/+/, '')
+  if (relPath.indexOf('systemConfig/static/') === -1) {
+    return base + '/systemConfig/static/' + relPath
   }
-  return base + '/' + imgUrl
+  return base + '/' + relPath
+}
+
+/**
+ * 拼接 SKU 缩略图地址
+ * 说明：与 getSkuImgUrl 同源，仅把 /systemConfig/static/ 切到后端 mini 缩略图目录；
+ * 商品卡片、单据明细、打印预览等所有缩略图统一走这里，避免各处手写路径。
+ */
+export function getSkuThumbUrl(imgUrl) {
+  const url = getSkuImgUrl(imgUrl)
+  if (!url) return ''
+  if (url.indexOf('/systemConfig/static/mini/') > -1) return url
+  return url.replace('/systemConfig/static/', '/systemConfig/static/mini/')
 }
 
 /**
@@ -25,7 +45,17 @@ export function getSkuImgUrl(imgUrl) {
  */
 export function getRowImgUrl(record) {
   if (!record) return ''
-  if (record.imgName) return getSkuImgUrl(record.imgName)
+  // 兼容各接口的图片字段命名，统一取第一张
+  const candidates = [
+    record.imgName,
+    record.img_name,
+    record.imageUrl,
+    record.image_url,
+    record.imgUrl,
+    record.img_url
+  ]
+  const pic = candidates.find(value => typeof value === 'string' && value.trim())
+  if (pic) return getSkuImgUrl(pic)
   if (record.attribute && record.specValues) {
     try {
       const attrObj = JSON.parse(record.attribute)
@@ -62,7 +92,6 @@ export function getSpecDisplay(record) {
       if (Array.isArray(arr) && arr.length > 0) {
         const lines = []
         arr.forEach(function(item) {
-          const name = item.attributeName || item.name || ''
           const childNames = item.childNames || []
           const subValues = item.subValues || {}
           if (childNames.length > 0) {
@@ -76,7 +105,7 @@ export function getSpecDisplay(record) {
           } else {
             const value = item.valueText || item.value || ''
             if (value !== '') {
-              lines.push(name ? (name + '：' + value) : value)
+              lines.push(String(value))
             }
           }
         })
@@ -89,19 +118,58 @@ export function getSpecDisplay(record) {
       const arr = JSON.parse(record.specJson)
       if (Array.isArray(arr) && arr.length > 0) {
         return arr.map(function(item) {
-          const name = item.name || item.attributeName || ''
-          const value = item.value || item.valueText || ''
-          return name ? (name + '：' + value) : value
+          return item.value || item.valueText || ''
         }).filter(function(t) { return t !== '' }).join('\n')
       }
     } catch (e) { /* 解析失败继续走兜底 */ }
   }
   if (record.specSummary) {
-    return record.specSummary.split(';').map(function(part) {
-      return part.replace(':', '：')
-    }).filter(function(t) { return t !== '' }).join('\n')
+    return record.specSummary.split(';').filter(function(t) { return t !== '' }).join('\n')
   }
   return ''
+}
+
+/** 规格显示（每个属性只取首值），用于商品卡片、标签预览与打印 */
+export function getFirstSpecDisplay(record) {
+  const text = getSpecDisplay(record)
+  if (!text) return ''
+  return text.split('\n').map(function(line) {
+    const value = String(line || '').trim()
+    if (!value) return ''
+    const idx = value.search(/[：:]/)
+    if (idx === -1) return firstSpecValue(value)
+    const label = value.slice(0, idx)
+    return label + '：' + firstSpecValue(value.slice(idx + 1))
+  }).filter(function(line) { return !!line }).join('\n')
+}
+
+/**
+ * 套餐组合规格值列表（非套餐返回空数组）
+ *
+ * 套餐商品按组合顺序把每个商品的组合串（商品名（规格值/规格值））保存为规格1/规格2…，
+ * 打印/单据取值时直接使用这些组合串，不再套用品类规格映射。
+ */
+export function getComboSpecValues(record) {
+  const row = record || {}
+  let blocks = specBlocksFromRow(row)
+  // 单据明细行的 SKU 可能是 JSON 字符串
+  if (!isComboSpecBlocks(blocks) && typeof row.sku === 'string' && row.sku.trim()) {
+    blocks = specBlocksFromRow({ specJson: row.sku })
+  }
+  return isComboSpecBlocks(blocks) ? comboSpecValuesFromBlocks(blocks) : []
+}
+
+/** 打印/单据规格：套餐每个组合串独占一行，其它沿用首值规格显示 */
+export function getPrintSpecDisplay(record) {
+  const combo = getComboSpecValues(record)
+  return combo.length ? combo.join('\n') : getFirstSpecDisplay(record)
+}
+
+/**
+ * 单据明细 → 商品卡片行（标准模块实现，图片走本模块解析）
+ */
+export function groupBillGoodsRows(items) {
+  return groupBillGoodsRowsStandard(items, { imageUrl: getRowImgUrl })
 }
 
 /**
@@ -137,7 +205,7 @@ export function buildLabelAttrs(record, sku) {
   MATERIAL_COLUMNS.forEach(function(col) {
     if (!col.field || col.field === 'action' || col.field === 'imgName' || exists[col.field]) return
     var value = col.field === 'specDisplay'
-      ? getSpecDisplay(Object.assign({}, row, skuRow))
+      ? getPrintSpecDisplay(Object.assign({}, row, skuRow))
       : resolve(col.field)
     exists[col.field] = true
     var group = (col.dimensions || []).indexOf('spu') > -1

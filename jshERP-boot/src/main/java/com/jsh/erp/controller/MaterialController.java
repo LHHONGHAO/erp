@@ -167,7 +167,7 @@ public class MaterialController extends BaseController {
 
     @GetMapping(value = "/listSkuAttributeValueStats")
     @ApiOperation(value = "获取SKU规格属性去重值统计（移动端筛选卡槽）")
-    public BaseResponseInfo listSkuAttributeValueStats(@RequestParam("attributeName") String attributeName,
+    public BaseResponseInfo listSkuAttributeValueStats(@RequestParam(value = "attributeName", required = false) String attributeName,
                                                        HttpServletRequest request) throws Exception {
         BaseResponseInfo res = new BaseResponseInfo();
         Map<String, Object> map = new HashMap<String, Object>();

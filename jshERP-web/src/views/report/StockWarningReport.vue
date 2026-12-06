@@ -652,7 +652,7 @@
     min-height: 100%;
     margin: -8px -12px 0;
     padding: 8px 12px 0;
-    background: #f2f4f7;
+    background: #f5f5f5;
   }
   /* 汇总条：滚动时固定在顶部 */
   .sw-summary {
@@ -663,7 +663,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 6px 4px 10px;
-    background: #f2f4f7;
+    background: #f5f5f5;
     font-size: 12px;
     color: #8a919f;
   }

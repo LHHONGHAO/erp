@@ -218,7 +218,7 @@ export default {
 </script>
 
 <style>
-/* 新版添加商品弹层页面底色纯白：仅作用于本弹层，不影响其它标准弹层页（mmp-page 默认 #f2f4f7） */
+/* 新版添加商品弹层页面底色纯白：仅作用于本弹层，不影响其它标准弹层页（mmp-page 默认 #f5f5f5） */
 .mmp-page.picker-page-white {
   background: #fff;
 }

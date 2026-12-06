@@ -284,7 +284,7 @@ export default {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
-  background: #f4f6fb;
+  background: #f5f5f5;
 }
 .pif-body {
   flex: 1;
@@ -339,7 +339,7 @@ export default {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   padding: 10px 12px;
-  background: #f4f6fb;
+  background: #f5f5f5;
 }
 .pif-modal-footer {
   display: flex;

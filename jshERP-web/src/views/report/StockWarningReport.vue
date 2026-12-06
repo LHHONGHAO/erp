@@ -645,7 +645,7 @@
   }
 </script>
 <style scoped>
-  @import '~@assets/less/common.less'
+  @import '~@assets/less/common.less';
 
   /* ==================== 手机端：库存预警 ==================== */
   .sw-mobile {
@@ -721,8 +721,7 @@
     padding: 14px;
     border-radius: 12px;
     background: #fff;
-    /* 描边与销售开单卡片一致：灰底上靠边框区分卡片，不用阴影 */
-    border: 1px solid #e3e7ee;
+    /* 商品卡片不要边线：只保留白色卡片底，不用阴影 */
     transition: transform .2s ease;
     touch-action: pan-y;
   }

@@ -203,12 +203,11 @@
     padding: 8px;
     margin-bottom: 0;
     background: var(--mb-surface, #fff);
-    border: 1px solid var(--mb-border, #e3e7ee);
+    /* 商品卡片不要边线：只保留白色卡片底 */
     border-radius: var(--mb-radius-card, 12px);
     transition: transform 0.2s ease;
     &.is-alt {
       background: #eceff3;
-      border-color: #e0e4ea;
     }
     ::v-deep .mpc-card {
       margin-bottom: 0;

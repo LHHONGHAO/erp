@@ -209,9 +209,8 @@ export default {
   min-height: var(--mpc-thumb-size, 80px);
   padding: 0 12px 0 0;
   margin-bottom: 8px;
-  /* 标准卡片样式固定：白底 + 标准描边 + 标准圆角（--mb-radius-card，缺省 12px），不用阴影 */
+  /* 标准卡片样式固定：白底 + 标准圆角（--mb-radius-card，缺省 12px），无描边无阴影 */
   background: #fff;
-  border: 1px solid var(--mb-border, #e3e7ee);
   border-radius: var(--mb-radius-card, 12px);
   overflow: hidden;
 }

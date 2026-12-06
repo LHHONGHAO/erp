@@ -209,8 +209,10 @@ export default {
   min-height: var(--mpc-thumb-size, 80px);
   padding: 0 12px 0 0;
   margin-bottom: 8px;
-  background: transparent;
+  /* 标准白底卡片：灰底页面（#f5f5f5）上呈现卡片层次；白底容器内叠加无视觉差异 */
+  background: #fff;
   border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(31, 58, 147, .05);
   overflow: hidden;
 }
 /* 固定高度场景：撑满外部容器；名称单行省略，规格行超出裁掉 */

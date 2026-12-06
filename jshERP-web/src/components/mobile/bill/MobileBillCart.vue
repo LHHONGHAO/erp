@@ -213,6 +213,10 @@
     ::v-deep .mpc-card {
       margin-bottom: 0;
       padding-right: 0;
+      /* 外层 .mbc-goods-card 是唯一卡片：内层标准卡片重置为透明行 */
+      background: transparent;
+      border: 0;
+      border-radius: 0;
     }
     // 名称、规格右侧给中线步进器留位
     ::v-deep .mpc-card__name,

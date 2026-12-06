@@ -721,7 +721,8 @@
     padding: 14px;
     border-radius: 12px;
     background: #fff;
-    box-shadow: 0 2px 10px rgba(31, 58, 147, .05);
+    /* 描边与销售开单卡片一致：灰底上靠边框区分卡片，不用阴影 */
+    border: 1px solid #e3e7ee;
     transition: transform .2s ease;
     touch-action: pan-y;
   }
@@ -737,6 +738,10 @@
   /* 卡片固定四行：名称/规格单行省略，信息行保持整行宽度 */
   .sw-card ::v-deep .mpc-card {
     margin-bottom: 0;
+    /* 外层 .sw-swipe__content 是唯一卡片：内层标准卡片重置为透明行 */
+    background: transparent;
+    border: 0;
+    border-radius: 0;
   }
   .sw-card ::v-deep .mpc-card__name {
     flex-wrap: nowrap;

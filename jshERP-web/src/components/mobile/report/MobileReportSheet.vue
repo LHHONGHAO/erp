@@ -369,6 +369,10 @@
   display: flex;
   height: auto;
   margin: 0;
+  /* 外层 .rpt-bill 是唯一卡片：内层标准卡片重置为透明行 */
+  background: transparent;
+  border: 0;
+  border-radius: 0;
 }
 .rpt-goods + .rpt-goods {
   margin-top: 8px;

@@ -65,7 +65,8 @@
     flex-direction: column;
     box-sizing: border-box;
     min-height: 100vh;
-    background: var(--mb-bg, #f5f5f5);
+    /* 标准手机页面底色固定为灰色，不随单据主题变化 */
+    background: #f5f5f5;
     // 底部只给标准底栏留位；内容底边延伸到底栏上沿
     padding-bottom: calc(var(--mb-bottom-bar-h, 58px) + env(safe-area-inset-bottom));
   }

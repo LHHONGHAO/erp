@@ -15,7 +15,7 @@
       <mobile-header-actions :actions="mobileHeaderActions" />
     </template>
 
-    <!-- 已选件数：点击采购后累加 -->
+    <!-- 已选件数：点击商品卡片或加减组件累加 -->
     <template #float-extra>
       <div class="msearch-entry" :class="{ 'is-active': mobileSelectedCount > 0 }" @click="onMobileSelectedClick">
         <span>已选</span>
@@ -33,29 +33,55 @@
         <div
           v-for="item in mobileList"
           :key="item._key"
-          class="sw-card"
-          :class="{ 'is-disabled': isMobileDisabled(item) }">
-          <!-- 上方商品信息：标准商品卡片（图片、名称、规格均由组件统一提取） -->
-          <mobile-product-card :card="item.card">
-            <template #nameExtra>
-              <span v-if="isMobileDisabled(item)" class="sw-card__off">已停用</span>
-            </template>
-          </mobile-product-card>
-          <div class="sw-card__stock-row">
-            <div class="sw-card__stock">
-              <span class="sw-card__stock-label">当前库存</span>
-              <b class="sw-card__stock-value">{{ formatNumber(item.currentNumber) }}</b>
-              <small v-if="item.materialUnit">{{ item.materialUnit }}</small>
-            </div>
-            <div class="sw-card__actions">
-              <button
-                class="sw-btn sw-btn--disable"
-                :class="{ 'is-active': isMobileDisabled(item) }"
-                @click.stop="toggleMobileDisabled(item)">停用</button>
-              <button
-                class="sw-btn sw-btn--buy"
-                :disabled="buyingKey === item._key"
-                @click.stop="onMobileBuy(item)">{{ buyingKey === item._key ? '已加入' : '采购' }}</button>
+          class="sw-swipe"
+          :class="{ 'is-open': swipeOpenKey === item._key, 'is-dragging': dragKey === item._key }">
+          <!-- 左滑露出的停用按钮：静止态透明，避免红色边缘透出卡片轮廓 -->
+          <div class="sw-swipe__action" @click.stop="onSwipeDisable(item)">停用</div>
+          <div
+            class="sw-swipe__content"
+            :class="{ 'is-dragging': dragKey === item._key }"
+            :style="swipeStyle(item)"
+            @touchstart="onSwipeStart($event, item)"
+            @touchmove="onSwipeMove($event, item)"
+            @touchend="onSwipeEnd(item)"
+            @touchcancel="onSwipeEnd(item)">
+            <div
+              class="sw-card"
+              :class="{
+                'is-disabled': isMobileDisabled(item),
+                'is-selected': mobileQtyOf(item) > 0
+              }">
+              <!-- 标准商品卡片：图片高度=四行文字高度，信息行替换为 库存/采购价/供货商 -->
+              <mobile-product-card
+                :card="item.card"
+                :image-size="72"
+                :spec-line-height="18"
+                :line-heights="[18, 18, 18, 18]"
+                meta-full-width
+                @click="onCardTap(item)">
+                <template #nameExtra>
+                  <span v-if="isMobileDisabled(item)" class="sw-card__off">已停用</span>
+                </template>
+                <template #metaExtra>
+                  <div class="sw-meta">
+                    <span class="sw-meta__kv">
+                      <span class="sw-meta__label">库存</span>
+                      <span class="sw-meta__value" :class="{ 'is-risk': Number(item.currentNumber) < 0 }">{{ formatNumber(item.currentNumber) }}</span>
+                    </span>
+                    <span class="sw-meta__kv sw-meta__kv--grow">
+                      <span class="sw-meta__label">供货商</span>
+                      <span class="sw-meta__value sw-meta__value--ellipsis">—</span>
+                    </span>
+                  </div>
+                </template>
+              </mobile-product-card>
+              <!-- 数字加减组件：下底边与卡片垂直中线对齐，数量大于 0 时显示 -->
+              <mobile-qty-stepper
+                v-if="mobileQtyOf(item) > 0"
+                class="sw-stepper"
+                :value="mobileQtyOf(item)"
+                :min="0"
+                @change="delta => changeMobileQty(item, delta)" />
             </div>
           </div>
         </div>
@@ -191,10 +217,13 @@
   import MobileSearchPage from '@/components/mobile/MobileSearchPage'
   import MobileHeaderActions from '@/components/mobile/MobileHeaderActions'
   import MobileProductCard from '@/components/mobile/MobileProductCard'
+  import MobileQtyStepper from '@/components/mobile/MobileQtyStepper'
   import { buildGoodsCardModel } from '@/views/material/utils/goodsCardModel'
   import OcrRecognizeModal from '@/views/material/modules/OcrRecognizeModal'
   import { savePurchaseApplyPrefill } from '@/components/mobile/bill/utils/billPrefill'
   import Vue from 'vue'
+  /** 左滑露出的停用按钮宽度（px） */
+  const SWIPE_WIDTH = 64
   export default {
     name: "StockWarningReport",
     mixins:[JeecgListMixin],
@@ -203,6 +232,7 @@
       MobileSearchPage,
       MobileHeaderActions,
       MobileProductCard,
+      MobileQtyStepper,
       OcrRecognizeModal
     },
     data () {
@@ -267,9 +297,16 @@
         mobileKeyword: '',
         mobileLoading: false,
         mobileRows: [],
-        // 手机端已选商品（点击「采购」加入，点击「已选」带入请购单）
+        // 手机端已选商品（点击商品卡片或加减组件累加，点击「已选」带入请购单）
         mobileSelectedItems: [],
-        buyingKey: '',
+        // 左滑停用：当前展开行、拖动行、位移与手势起点
+        swipeOpenKey: '',
+        dragKey: '',
+        dragOffset: 0,
+        touchStartX: 0,
+        touchStartY: 0,
+        touchAxis: '',
+        touchItemKey: '',
         ocrVisible: false,
         mobileHeaderActions: [
           { key: 'refresh', icon: 'reload', title: '刷新', click: () => this.loadMobileData() }
@@ -418,33 +455,97 @@
           operNumber: 1
         }
       },
-      /** 采购：加入已选商品；停用商品拦截 */
-      onMobileBuy (item) {
-        if (this.isMobileDisabled(item)) {
-          this.$message.warning('商品已停用，无法采购')
+      /** 指定商品当前已选数量（同一 SKU 在不同仓库的预警行合并计数） */
+      mobileQtyOf (item) {
+        var key = this.mobileGoodsKey(item)
+        var target = this.mobileSelectedItems.find(function (row) {
+          return row._selectKey === key
+        })
+        return target ? (Number(target.operNumber) || 0) : 0
+      },
+      /** 点击卡片或数字加减组件：按 delta 调整数量，0 时移出已选 */
+      changeMobileQty (item, delta) {
+        if (!item) return
+        if (delta > 0 && this.isMobileDisabled(item)) {
+          this.$message.warning('商品已停用，无法选择')
           return
         }
         var key = this.mobileGoodsKey(item)
         var target = this.mobileSelectedItems.find(function (row) {
           return row._selectKey === key
         })
-        if (target) {
-          // 重复点击同一商品：数量累加
-          target.operNumber = (target.operNumber - 0) + 1
-        } else {
-          this.mobileSelectedItems.push(this.buildPurchaseGoods(item))
+        if (!target) {
+          if (delta < 0) return
+          var goods = this.buildPurchaseGoods(item)
+          goods.operNumber = delta
+          this.mobileSelectedItems.push(goods)
+          return
         }
-        this.buyingKey = item._key
-        var that = this
-        setTimeout(function () {
-          if (that.buyingKey === item._key) that.buyingKey = ''
-        }, 900)
-        this.$message.success('已加入请购单 1 件')
+        var next = (Number(target.operNumber) || 0) + delta
+        if (next > 0) {
+          target.operNumber = next
+        } else {
+          var index = this.mobileSelectedItems.indexOf(target)
+          if (index > -1) this.mobileSelectedItems.splice(index, 1)
+        }
+      },
+      /** 卡片位移：拖动中实时跟随，松手后停在展开/收起位置 */
+      swipeStyle (item) {
+        var offset = this.dragKey === item._key
+          ? this.dragOffset
+          : (this.swipeOpenKey === item._key ? -SWIPE_WIDTH : 0)
+        return { transform: 'translateX(' + offset + 'px)' }
+      },
+      onSwipeStart (event, item) {
+        var touch = event.touches[0]
+        this.touchStartX = touch.clientX
+        this.touchStartY = touch.clientY
+        this.touchAxis = ''
+        this.touchItemKey = item._key
+        this.dragKey = ''
+      },
+      onSwipeMove (event, item) {
+        if (this.touchItemKey !== item._key) return
+        var touch = event.touches[0]
+        var dx = touch.clientX - this.touchStartX
+        var dy = touch.clientY - this.touchStartY
+        // 首次移动判断方向：纵向交给页面滚动，横向才进入滑动
+        if (!this.touchAxis) {
+          if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return
+          this.touchAxis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+        }
+        if (this.touchAxis !== 'x') return
+        event.preventDefault()
+        var base = this.swipeOpenKey === item._key ? -SWIPE_WIDTH : 0
+        this.dragKey = item._key
+        this.dragOffset = Math.min(0, Math.max(-SWIPE_WIDTH, base + dx))
+      },
+      onSwipeEnd (item) {
+        if (this.touchItemKey !== item._key) return
+        if (this.touchAxis === 'x') {
+          this.swipeOpenKey = this.dragOffset < -SWIPE_WIDTH / 2 ? item._key : ''
+        }
+        this.touchAxis = ''
+        this.touchItemKey = ''
+        this.dragKey = ''
+      },
+      /** 点击卡片：有展开的停用按钮时先收起，否则数量 +1 */
+      onCardTap (item) {
+        if (this.swipeOpenKey) {
+          this.swipeOpenKey = ''
+          return
+        }
+        this.changeMobileQty(item, 1)
+      },
+      /** 左滑后的停用按钮：执行停用/启用并收起 */
+      onSwipeDisable (item) {
+        this.swipeOpenKey = ''
+        this.toggleMobileDisabled(item)
       },
       /** 已选：携带已选商品打开请购单并回填 */
       onMobileSelectedClick () {
         if (!this.mobileSelectedItems.length) {
-          this.$message.info('请先点击采购加入商品')
+          this.$message.info('请先点击商品卡片选择数量')
           return
         }
         var resolved = this.$router.resolve('/bill/purchase_apply')
@@ -587,62 +688,111 @@
   .sw-list {
     padding-bottom: 4px;
   }
-  /* 商品卡片 */
-  .sw-card {
-    background: #fff;
-    border-radius: 12px;
-    padding: 14px;
+  /* 左滑容器：内容白卡横向拖动，右侧露出停用按钮 */
+  .sw-swipe {
+    position: relative;
+    overflow: hidden;
     margin-bottom: 12px;
-    box-shadow: 0 2px 10px rgba(31, 58, 147, .05);
+    border-radius: 12px;
+  }
+  .sw-swipe__action {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #f5222d;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 500;
+    opacity: 0;
     transition: opacity .15s ease;
+  }
+  .sw-swipe.is-open .sw-swipe__action,
+  .sw-swipe.is-dragging .sw-swipe__action {
+    opacity: 1;
+  }
+  .sw-swipe__content {
+    position: relative;
+    z-index: 1;
+    padding: 14px;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 2px 10px rgba(31, 58, 147, .05);
+    transition: transform .2s ease;
+    touch-action: pan-y;
+  }
+  .sw-swipe__content.is-dragging {
+    transition: none;
+  }
+  .sw-card {
+    position: relative;
   }
   .sw-card.is-disabled {
     opacity: .55;
   }
-  .sw-card__head {
-    display: flex;
-    gap: 10px;
-    align-items: flex-start;
+  /* 卡片固定四行：名称/规格单行省略，信息行保持整行宽度 */
+  .sw-card ::v-deep .mpc-card {
+    margin-bottom: 0;
   }
-  .sw-card__thumb {
-    flex: none;
-    width: 56px;
-    height: 56px;
-    border-radius: 10px;
+  .sw-card ::v-deep .mpc-card__name {
+    flex-wrap: nowrap;
+  }
+  .sw-card ::v-deep .mpc-card__name-text,
+  .sw-card ::v-deep .mpc-card__spec-value {
     overflow: hidden;
-    background: linear-gradient(135deg, #eef3fb, #e2ebf8);
-    color: #9db4d6;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    word-break: normal;
+  }
+  /* 数量大于 0 时给名称与规格行右侧留出加减组件空间 */
+  .sw-card.is-selected ::v-deep .mpc-card__name,
+  .sw-card.is-selected ::v-deep .mpc-card__spec {
+    padding-right: 62px;
+  }
+  /* 加减组件：下底边与卡片垂直中线对齐 */
+  .sw-stepper {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-100%);
+    z-index: 2;
+  }
+  /* 信息行：库存 / 采购价 / 供货商 */
+  .sw-meta {
     display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .sw-card__thumb img {
+    align-items: baseline;
+    gap: 8px;
     width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: center top;
+    min-width: 0;
+    white-space: nowrap;
   }
-  .sw-card.is-disabled .sw-card__thumb {
-    filter: grayscale(1);
+  .sw-meta__kv {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    flex: none;
   }
-  .sw-card__thumb-icon {
-    font-size: 22px;
-  }
-  .sw-card__main {
+  .sw-meta__kv--grow {
     flex: 1;
     min-width: 0;
   }
-  .sw-card__name-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
+  .sw-meta__label {
+    font-size: 12px;
+    color: #8a919f;
   }
-  .sw-card__name {
-    font-size: 15px;
+  .sw-meta__value {
+    font-size: 13px;
     font-weight: 600;
-    color: #1f2329;
-    line-height: 1.35;
+    color: #333;
+  }
+  .sw-meta__value.is-risk {
+    color: #f5222d;
+  }
+  .sw-meta__value--ellipsis {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -657,92 +807,6 @@
     border-radius: 4px;
     padding: 1px 5px;
     white-space: nowrap;
-  }
-  .sw-card__spec {
-    margin-top: 4px;
-    font-size: 12px;
-    color: #8a919f;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .sw-card__code {
-    margin-top: 4px;
-    font-size: 11px;
-    color: #b0b6c0;
-    font-variant-numeric: tabular-nums;
-  }
-  .sw-card__stock-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-top: 12px;
-    padding-top: 10px;
-    border-top: 1px solid #eef1f5;
-  }
-  .sw-card__stock {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    min-width: 0;
-  }
-  .sw-card__stock-label {
-    font-size: 12px;
-    color: #8a919f;
-  }
-  .sw-card__stock-value {
-    font-size: 22px;
-    font-weight: 700;
-    color: #f5222d;
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-  }
-  .sw-card__stock small {
-    font-size: 11px;
-    color: #8a919f;
-  }
-  .sw-card__actions {
-    display: flex;
-    gap: 8px;
-    flex: none;
-  }
-  .sw-btn {
-    height: 30px;
-    padding: 0 14px;
-    border-radius: 6px;
-    border: 0;
-    font-size: 12px;
-    font-weight: 500;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-  }
-  .sw-btn--disable {
-    background: #fff;
-    border: 1px solid #e5e8ee;
-    color: #595f6b;
-  }
-  .sw-btn--disable:active {
-    background: #f5f7fa;
-  }
-  .sw-btn--disable.is-active {
-    background: #fff1f0;
-    border-color: #ffa39e;
-    color: #f5222d;
-  }
-  .sw-btn--buy {
-    background: #1890ff;
-    color: #fff;
-  }
-  .sw-btn--buy:active {
-    background: #096dd9;
-  }
-  .sw-btn--buy:disabled {
-    background: #c8d6e8;
-    color: #fff;
-    cursor: not-allowed;
   }
   .sw-state {
     padding: 60px 20px;

@@ -759,7 +759,8 @@ export default {
 }
 
 .cc-product {
-  display: block;
+  /* 卡片根节点本身是 flex：显式保持 flex，避免覆盖成上下排列 */
+  display: flex;
   margin-bottom: 0;
   padding: 10px 0;
   border-bottom: 1px solid #f2f4f8;

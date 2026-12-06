@@ -37,6 +37,8 @@ export function buildBillPayload (source) {
     number: billForm.number,
     operTime: moment(billForm.operTime).format('YYYY-MM-DD HH:mm:ss'),
     organId: billForm.organId,
+    // 关联单据：请购单转采购订单时带出
+    linkApply: billForm.linkApply || undefined,
     payType: bill.showPayType ? billForm.payType : undefined,
     totalPrice: (total * (bill.totalPriceSign == null ? 1 : bill.totalPriceSign)).toFixed(2),
     changeAmount: total.toFixed(2),

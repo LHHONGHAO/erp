@@ -126,7 +126,7 @@
   import { holdStorageKey, readHolds, writeHolds, buildHold, restoreHold } from './utils/billHolds'
   import { buildBillPayload } from './utils/billPayload'
   import { saveReceiptSnapshot } from './utils/billReceipt'
-  import { takePurchaseApplyPrefill } from './utils/billPrefill'
+  import { takePurchaseApplyPrefill, takePurchaseOrderPrefill } from './utils/billPrefill'
   import moment from 'moment'
   import { getGoodsAttributes } from '@/views/material/utils/goodsAttributes'
   import { buildGoodsCardModel } from '@/views/material/utils/goodsCardModel'
@@ -178,7 +178,9 @@
           operTime: null,
           number: '',
           depotId: undefined,
-          payType: this.bill.payTypeDefault || ''
+          payType: this.bill.payTypeDefault || '',
+          // 关联请购单号（请购单转采购订单时使用）
+          linkApply: ''
         },
         // 仓库列表（默认仓库在提交时自动带出）
         depotList: [],
@@ -339,11 +341,16 @@
         this.selectedPartner = null
         this.billForm.organId = undefined
         this.billForm.number = ''
+        this.billForm.linkApply = ''
         this.initBillForm()
       },
-      // 顶栏关闭：清空本页数据并退出页面
+      // 顶栏关闭：清空本页数据并退出页面；采购订单由外层容器切回报表
       onClosePage () {
         this.clearOrder()
+        if (this.bill.key === 'purchaseOrder') {
+          this.$emit('close')
+          return
+        }
         this.$router.back()
       },
       // 挂单：暂存当前单据并清空本页，可继续开新单
@@ -480,9 +487,15 @@
         }
         this.settleAmount = ((this.cartTotal - 0) * d / 10).toFixed(2)
       },
-      // 读取其它页面带入的预填商品并回填本单（目前仅请购单使用：库存预警 → 请购单）
+      // 读取其它页面带入的预填商品并回填本单
+      // 请购单：库存预警 → 请购单；采购订单：请购单报表 → 采购订单
       applyPrefill () {
-        if (!this.bill || this.bill.key !== 'purchaseApply') return
+        if (!this.bill) return
+        if (this.bill.key === 'purchaseOrder') {
+          this.applyPurchaseOrderPrefill()
+          return
+        }
+        if (this.bill.key !== 'purchaseApply') return
         const list = takePurchaseApplyPrefill()
         if (!list.length) return
         list.forEach(raw => {
@@ -501,6 +514,39 @@
         })
         this.syncSettleWithDiscount()
         this.$message.success('已带入库存预警商品 ' + list.length + ' 项')
+      },
+      // 请购单转采购订单：带入供应商、关联请购单号与未采购明细
+      applyPurchaseOrderPrefill () {
+        const data = takePurchaseOrderPrefill()
+        if (!data) return
+        if (data.organId) this.billForm.organId = data.organId
+        if (data.applyNumber) this.billForm.linkApply = data.applyNumber
+        if (data.organId || data.organName) {
+          this.selectedPartner = {
+            id: data.organId,
+            supplier: data.organName || ''
+          }
+        }
+        const list = Array.isArray(data.items) ? data.items : []
+        list.forEach(item => {
+          if (!item) return
+          const qty = Number(item.operNumber) || 1
+          this.cartList.push(this.buildCartItem(this.normalizeApplyItem(item), qty))
+        })
+        this.syncSettleWithDiscount()
+        if (list.length) {
+          this.$message.success('已带入请购单商品 ' + list.length + ' 项')
+        }
+      },
+      // 请购单明细行 → 标准商品行（字段名对齐商品选择器输出）
+      normalizeApplyItem (item) {
+        return Object.assign({}, item, {
+          id: item.materialId || item.id,
+          meId: item.skuId || item.meId,
+          name: item.MName || item.name,
+          skuCode: item.skuCode,
+          specJson: item.sku || item.specJson
+        })
       },
       // 打开标准添加商品弹层
       openMaterialSelect (barCode) {
@@ -734,6 +780,11 @@
           this.$message.warning(this.text.addGoodsFirst)
           return
         }
+        // 采购订单：供应商必选（与电脑端一致）
+        if (this.bill.key === 'purchaseOrder' && !this.billForm.organId) {
+          this.$message.warning('请选择供应商')
+          return
+        }
         // 未选择仓库时自动带出默认仓库（原结算页逻辑）
         if (!this.billForm.depotId) {
           const depots = this.depotList || []
@@ -775,6 +826,7 @@
             if (this.bill.printReceipt) {
               this.openReceiptPrint(info.number)
             }
+            this.$emit('saved', info)
             this.clearOrder()
             if (this.bill.afterSave === 'back') {
               this.$router.back()

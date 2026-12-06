@@ -4,19 +4,28 @@
     <div class="mpc-card__thumb">
       <img v-if="showImage && !imgBroken" :src="imgSrc" loading="lazy" decoding="async" alt="" @error="onImgError" />
       <a-icon v-else type="picture" class="mpc-card__thumb-icon" />
+      <!-- 选择框：固定在图片右上角，由 selectable/selected 控制 -->
+      <span
+        v-if="selectable"
+        class="mpc-card__check"
+        :class="{ 'is-on': selected }"
+        @click.stop="toggleSelect">
+        <a-icon v-if="selected" type="check" />
+      </span>
     </div>
     <div class="mpc-card__main">
-      <div class="mpc-card__name">
+      <div class="mpc-card__name" :style="{ lineHeight: lineHeightAt(0) }">
         <span class="mpc-card__name-text">{{ card.name }}</span>
         <span v-if="order > 0" class="mpc-card__order">{{ order }}</span>
         <slot name="nameExtra"></slot>
       </div>
+      <!-- 规格行只展示属性首值，不展示属性名 -->
       <div
         v-for="(line, index) in card.specLines"
         :key="'spec-' + index"
         class="mpc-card__spec"
+        :style="{ lineHeight: lineHeightAt(index + 1) }"
         :class="{ 'is-hl': isSpecHit(line) }">
-        <span class="mpc-card__spec-label">{{ line.label ? line.label + '：' : '' }}</span>
         <span class="mpc-card__spec-value">{{ line.value }}</span>
       </div>
       <!-- 信息行：数量等信息靠右；零售价定位于文字区左缘与名称对齐；组件间最小间距 16px，数值位最小宽 40px -->
@@ -46,14 +55,20 @@
  * 卡片数据（card）：
  *   { imgUrl, thumbUrl, name, specLines: [{ label, value }], price, items }
  *
- * 尺寸参数：imageSize（图片边长）、contentHeight（内容区固定高度）、specLineHeight（行高），
+ * 尺寸参数：imageSize（图片高度，宽度自动跟随）、contentHeight（内容区固定高度）、
+ * specLineHeight（默认行高）、lineHeights（按行指定行高）、nameSize/specSize（字号），
  * 页面通过参数调整，不直接覆盖组件 CSS。
  *
  * props:
  *   card        卡片数据（必填，统一由商品卡片数据装配模块生成）
- *   imageSize   图片边长（px），默认 80；内容区最小高度同步跟随
+ *   imageSize   图片高度（px），默认 80；图片为正方形，内容区最小高度同步跟随
  *   contentHeight 内容区固定高度（px），默认 0 表示随名称/规格行数自适应
- *   specLineHeight 名称与规格行高（px），默认 20
+ *   specLineHeight 默认行高（px），默认 20
+ *   lineHeights 每行行高数组（px）：0=名称，1..=规格行；缺省行回退 specLineHeight
+ *   nameSize    名称字号（px），默认 17
+ *   specSize    规格字号（px），默认 15
+ *   selectable  是否显示图片右上角选择框
+ *   selected    选择框选中态
  *   metaFullWidth 信息行是否占满内容宽度（业务操作行场景），默认按 44% 起始对齐库存信息
  *   alt         是否使用交替浅灰底色（列表偶数项）
  *   order       选中序号，大于 0 时显示在名称后
@@ -82,7 +97,17 @@ export default {
     /** 是否隐藏零售价（业务页面统一控制显示时机） */
     hidePrice: { type: Boolean, default: false },
     /** 需要高亮底色的规格值（常用规格点击后定位到该规格，卡片内对应规格行高亮） */
-    highlightSpec: { type: String, default: '' }
+    highlightSpec: { type: String, default: '' },
+    /** 每行文字行高（px），按行下标指定：0=名称，1..=规格行；缺省的行回退 specLineHeight */
+    lineHeights: { type: Array, default: () => [] },
+    /** 名称字号（px），0 表示使用默认 17 */
+    nameSize: { type: [Number, String], default: 0 },
+    /** 规格字号（px），0 表示使用默认 15 */
+    specSize: { type: [Number, String], default: 0 },
+    /** 是否显示图片右上角选择框 */
+    selectable: { type: Boolean, default: false },
+    /** 选择框选中态 */
+    selected: { type: Boolean, default: false }
   },
   data() {
     return {
@@ -103,10 +128,14 @@ export default {
       const size = Math.min(160, Math.max(40, Number(this.imageSize) || 80))
       const lineHeight = Math.min(32, Math.max(16, Number(this.specLineHeight) || 20))
       const contentHeight = Math.max(0, Number(this.contentHeight) || 0)
+      const nameSize = Math.min(32, Math.max(11, Number(this.nameSize) || 17))
+      const specSize = Math.min(32, Math.max(11, Number(this.specSize) || 15))
       return {
         '--mpc-thumb-size': size + 'px',
         '--mpc-line-height': lineHeight + 'px',
-        '--mpc-content-height': contentHeight ? contentHeight + 'px' : 'auto'
+        '--mpc-content-height': contentHeight ? contentHeight + 'px' : 'auto',
+        '--mpc-name-size': nameSize + 'px',
+        '--mpc-spec-size': specSize + 'px'
       }
     },
     /** 是否展示图片：支持虚拟列表延迟加载 */
@@ -143,6 +172,18 @@ export default {
       if (!this.highlightSpec || !line) return false
       return String(line.value || '').replace(/\s+/g, '') === this.highlightSpec
     },
+    /** 指定行的行高：优先 lineHeights[index]，否则回退 specLineHeight */
+    lineHeightAt(index) {
+      const custom = Number((this.lineHeights || [])[index])
+      if (custom > 0) return custom + 'px'
+      const fallback = Math.min(32, Math.max(16, Number(this.specLineHeight) || 20))
+      return fallback + 'px'
+    },
+    /** 点击图片右上角选择框：仅通知父级切换选中态 */
+    toggleSelect() {
+      this.$emit('update:selected', !this.selected)
+      this.$emit('select', !this.selected)
+    },
     onClick(event) {
       if (this.clickable) this.$emit('click', event)
     },
@@ -159,7 +200,8 @@ export default {
 </script>
 
 <style scoped>
-/* ===== 硬性标准：缩略图 80×80，名称 17px，规格 15px；业务页面不得覆盖 ===== */
+/* ===== 标准：图片高度由参数控制（默认 80，正方形）；名称默认 17px、规格默认 15px，
+   行高与字号均由参数驱动；文字列与图片等高，首行贴顶、末行贴底 ===== */
 .mpc-card {
   position: relative;
   display: flex;
@@ -237,6 +279,28 @@ export default {
   font-size: 20px;
   color: #c3d4e8;
 }
+/* 选择框：固定在图片右上角；未选为白底描边，选中为主色填充 */
+.mpc-card__check {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid #d9d9d9;
+  background: #fff;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+}
+.mpc-card__check.is-on {
+  border-color: #1890ff;
+  background: #1890ff;
+}
 /* 右侧内容列：名称贴顶，规格逐行，内容多时自然增高（缩略图仍保持 80×80） */
 .mpc-card__main {
   position: relative;
@@ -250,12 +314,12 @@ export default {
   overflow: hidden;
   padding: 0;
 }
-/* 名称：17px，业务页面不得改字号 */
+/* 名称：默认 17px，字号由页面参数调整 */
 .mpc-card__name {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  font-size: 17px;
+  font-size: var(--mpc-name-size, 17px);
   font-weight: 400;
   line-height: var(--mpc-line-height, 20px);
   color: #111827;
@@ -291,19 +355,16 @@ export default {
   line-height: 18px;
   font-weight: 600;
 }
-/* 规格行：15px，每个属性一行，只显示首值 */
+/* 规格行：默认 15px，每个属性一行，只显示属性首值 */
 .mpc-card__spec {
   display: flex;
   align-items: flex-start;
   margin-top: 0;
-  font-size: 15px;
+  font-size: var(--mpc-spec-size, 15px);
   line-height: var(--mpc-line-height, 20px);
   color: #999999;
   text-align: left;
   word-break: break-all;
-}
-.mpc-card__spec-label {
-  flex: none;
 }
 .mpc-card__spec-value {
   flex: 1;

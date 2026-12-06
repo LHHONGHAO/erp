@@ -1,5 +1,21 @@
 <template>
-  <a-row :gutter="24">
+  <div>
+    <!-- 手机端：采购订单报表（加载请购单数据，可生成采购单） -->
+    <purchase-report-sheet
+      v-if="mobileMode && !createMode"
+      :visible="true"
+      @generate="createMode = true"
+      @close="onCloseReport" />
+    <!-- 手机端：标准采购订单开单页（由请购单报表带入） -->
+    <mobile-bill-order-page
+      v-else-if="mobileMode && createMode"
+      :bill="mobileBill"
+      :locale="mobileBill.locale"
+      :theme="mobileBill.theme"
+      @saved="onPurchaseOrderSaved"
+      @close="createMode = false" />
+    <!-- 电脑端：保留原采购订单列表能力 -->
+    <a-row v-else :gutter="24">
     <a-col :md="24">
       <a-card :style="cardStyle" :bordered="false">
         <!-- 查询区域 -->
@@ -184,6 +200,7 @@
       </a-card>
     </a-col>
   </a-row>
+  </div>
 </template>
 <!-- by  ji  sheng  hua-->
 <script>
@@ -194,6 +211,9 @@
   import QuickEditModal from './dialog/QuickEditModal'
   import { JeecgListMixin } from '@/mixins/JeecgListMixin'
   import { BillListMixin } from './mixins/BillListMixin'
+  import { MobileBillOrderPage } from '@/components/mobile/bill'
+  import PurchaseReportSheet from '@/components/mobile/report/PurchaseReportSheet'
+  import { PURCHASE_ORDER_MOBILE_BILL } from './config/billPresets'
   import JEllipsis from '@/components/jeecg/JEllipsis'
   import JDate from '@/components/jeecg/JDate'
   import DataTable from '@/components/DataTable'
@@ -206,6 +226,8 @@
       BillDetail,
       BillExcelIframe,
       QuickEditModal,
+      MobileBillOrderPage,
+      PurchaseReportSheet,
       JEllipsis,
       JDate,
       DataTable,
@@ -232,6 +254,12 @@
           remark: ""
         },
         prefixNo: 'CGDD',
+        // 手机端标准采购订单开单页业务配置
+        mobileBill: PURCHASE_ORDER_MOBILE_BILL,
+        // 是否手机宽度（<=768px 视为手机端）；避免与列表 mixin 的 isMobile() 方法重名
+        mobileMode: window.matchMedia('(max-width: 768px)').matches,
+        // 手机端：报表页 / 由请购单生成的采购单开单页
+        createMode: false,
         urlPath: '/bill/purchase_order',
         labelCol: {
           span: 5
@@ -306,9 +334,31 @@
       this.initQuickBtn()
       this.getDepotByCurrentUser()
     },
+    mounted () {
+      window.addEventListener('resize', this.updateDevice)
+    },
+    beforeDestroy () {
+      window.removeEventListener('resize', this.updateDevice)
+    },
     computed: {
     },
     methods: {
+      // 根据屏幕宽度切换手机端报表/采购单开单页与电脑端列表
+      updateDevice () {
+        this.mobileMode = window.matchMedia('(max-width: 768px)').matches
+      },
+      // 采购单保存后回到请购单报表并重新加载
+      onPurchaseOrderSaved () {
+        this.createMode = false
+      },
+      // 关闭手机端报表：返回上一页
+      onCloseReport () {
+        if (window.history.length > 1) {
+          this.$router.back()
+        } else {
+          this.$router.push('/')
+        }
+      }
     }
   }
 </script>

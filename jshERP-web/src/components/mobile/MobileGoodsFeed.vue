@@ -39,7 +39,10 @@
               :hide-image="deferImage"
               :hide-price="!showPrice"
               :highlight-spec="highlightSpec"
+              :selectable="selectable"
+              :selected="isPicked(item)"
               fill
+              @update:selected="$emit('select', item)"
               @click="onCardClick(item)">
               <template #nameExtra>
                 <a-tag v-if="item.enableSerialNumber == 1" color="orange">序</a-tag>
@@ -53,11 +56,8 @@
                 <slot name="metaExtra" :item="item"></slot>
               </template>
             </mobile-product-card>
-            <span v-if="selectable" class="mgf-pick" :class="{ 'is-on': isPicked(item) }" @click.stop="$emit('select', item)">
-              <a-icon v-if="isPicked(item)" type="check" />
-            </span>
             <!-- 数量模式：卡片右下角步进器（减号 + 数量 + 加号都显示），加减按钮分别通知父级数量 -1/+1；点卡片整体也可 +1 -->
-            <span v-else-if="qtyMode && qtyOf(item) > 0" class="mgf-step">
+            <span v-if="!selectable && qtyMode && qtyOf(item) > 0" class="mgf-step">
               <span class="mgf-step__minus" @click.stop="$emit('minus', item)"></span>
               <span class="mgf-step__num">{{ qtyOf(item) }}</span>
               <span class="mgf-step__plus" @click.stop="$emit('plus', item)"></span>
@@ -295,26 +295,6 @@ export default {
   font-size: 16px;
   line-height: 16px;
   color: #1890ff;
-}
-.mgf-pick {
-  position: absolute;
-  /* 图片贴边后占据卡片左上角（无边框无内边距）：圆圈退 2px，左上弧与卡片圆角贴合 */
-  top: 2px;
-  left: 2px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  border: 1px solid #d9d9d9;
-  background: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  color: #fff;
-}
-.mgf-pick.is-on {
-  border-color: #1890ff;
-  background: #1890ff;
 }
 /* 数量模式：步进器（减号+数量+加号）贴卡片右下角，与卡片右缘内边距对齐 */
 .mgf-step {

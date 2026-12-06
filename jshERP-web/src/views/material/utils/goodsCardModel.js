@@ -41,7 +41,10 @@ export function buildGoodsCardModel(row, options) {
 
   let specLines
   if (opt.specLines && opt.specLines.length) {
-    specLines = normalizeSpecLines(opt.specLines)
+    // 卡片规格只展示属性首值：统一丢弃规格名
+    specLines = normalizeSpecLines(opt.specLines).map(function(line) {
+      return { label: '', value: line.value }
+    })
   } else {
     specLines = attributes.attributes.map(function(item) {
       const value = (item.values || [])[0] || ''

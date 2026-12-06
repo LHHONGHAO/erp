@@ -126,6 +126,7 @@
   import { holdStorageKey, readHolds, writeHolds, buildHold, restoreHold } from './utils/billHolds'
   import { buildBillPayload } from './utils/billPayload'
   import { saveReceiptSnapshot } from './utils/billReceipt'
+  import { takePurchaseApplyPrefill } from './utils/billPrefill'
   import moment from 'moment'
   import { getGoodsAttributes } from '@/views/material/utils/goodsAttributes'
   import { buildGoodsCardModel } from '@/views/material/utils/goodsCardModel'
@@ -306,6 +307,11 @@
       // 列表页遗留的系统配置/用户/账户/快捷按钮等初始化已删除（打开页面不再白跑无用接口）
       this.initBillForm()
       this.loadShopDepot()
+      this.applyPrefill()
+    },
+    // keep-alive 缓存页面被再次激活时接收其它页面带入的预填商品（如库存预警 → 请购单）
+    activated () {
+      this.applyPrefill()
     },
     mounted () {
       this.loadHolds()
@@ -473,6 +479,28 @@
           return
         }
         this.settleAmount = ((this.cartTotal - 0) * d / 10).toFixed(2)
+      },
+      // 读取其它页面带入的预填商品并回填本单（目前仅请购单使用：库存预警 → 请购单）
+      applyPrefill () {
+        if (!this.bill || this.bill.key !== 'purchaseApply') return
+        const list = takePurchaseApplyPrefill()
+        if (!list.length) return
+        list.forEach(raw => {
+          if (!raw) return
+          const qty = Number(raw.operNumber) || 1
+          const key = String(raw.skuCode || raw.meId || raw.id || '')
+          const exist = key
+            ? this.cartList.find(item => String(item.skuCode || item.meId || item.id || '') === key)
+            : null
+          if (exist) {
+            // 本单已有该商品：数量累加
+            exist.operNumber = (exist.operNumber - 0) + qty
+            return
+          }
+          this.cartList.push(this.buildCartItem(raw, qty))
+        })
+        this.syncSettleWithDiscount()
+        this.$message.success('已带入库存预警商品 ' + list.length + ' 项')
       },
       // 打开标准添加商品弹层
       openMaterialSelect (barCode) {

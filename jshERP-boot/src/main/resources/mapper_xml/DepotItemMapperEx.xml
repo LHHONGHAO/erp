@@ -101,6 +101,7 @@
         <result column="specSummary" jdbcType="VARCHAR" property="specSummary" />
         <result column="categoryId" jdbcType="BIGINT" property="categoryId" />
         <result column="price" jdbcType="DECIMAL" property="price" />
+        <result column="purchaseDecimal" jdbcType="DECIMAL" property="purchaseDecimal" />
     </resultMap>
 
     <resultMap id="stockMap" type="com.jsh.erp.datasource.vo.DepotItemVo4Stock">
@@ -941,7 +942,7 @@
     <select id="findStockWarningCount" parameterType="com.jsh.erp.datasource.entities.DepotItemExample" resultMap="ResultStockWarningCount">
         select m.id MId, m.name MName, m.bar_code, m.mfrs MMfrs, m.brand,
         sw.id skuId, sw.sku_code skuCode, sw.spec_json specJson, sw.spec_summary specSummary,
-        sw.spec_summary MStandard, sw.commodity_decimal price, m.category_id categoryId,
+        sw.spec_summary MStandard, sw.commodity_decimal price, sw.purchase_decimal purchaseDecimal, m.category_id categoryId,
         m.enabled,
         m.other_field1 MOtherField1,m.other_field2 MOtherField2,m.other_field3 MOtherField3,d.name depotName,
         m.unit MaterialUnit, m.unit unit_name,mcs.current_number,

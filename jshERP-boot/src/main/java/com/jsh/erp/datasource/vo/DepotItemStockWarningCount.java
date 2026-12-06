@@ -65,6 +65,9 @@ public class DepotItemStockWarningCount {
     /** 统一商品属性：零售价 */
     private BigDecimal price;
 
+    /** 统一商品属性：进货价（请购单回填使用） */
+    private BigDecimal purchaseDecimal;
+
     public Long getMId() {
         return MId;
     }
@@ -287,5 +290,13 @@ public class DepotItemStockWarningCount {
 
     public void setPrice(BigDecimal price) {
         this.price = price;
+    }
+
+    public BigDecimal getPurchaseDecimal() {
+        return purchaseDecimal;
+    }
+
+    public void setPurchaseDecimal(BigDecimal purchaseDecimal) {
+        this.purchaseDecimal = purchaseDecimal;
     }
 }

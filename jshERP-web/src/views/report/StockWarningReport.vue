@@ -193,6 +193,7 @@
   import MobileProductCard from '@/components/mobile/MobileProductCard'
   import { buildGoodsCardModel } from '@/views/material/utils/goodsCardModel'
   import OcrRecognizeModal from '@/views/material/modules/OcrRecognizeModal'
+  import { savePurchaseApplyPrefill } from '@/components/mobile/bill/utils/billPrefill'
   import Vue from 'vue'
   export default {
     name: "StockWarningReport",
@@ -266,7 +267,8 @@
         mobileKeyword: '',
         mobileLoading: false,
         mobileRows: [],
-        mobileSelectedCount: 0,
+        // 手机端已选商品（点击「采购」加入，点击「已选」带入请购单）
+        mobileSelectedItems: [],
         buyingKey: '',
         ocrVisible: false,
         mobileHeaderActions: [
@@ -275,6 +277,12 @@
       }
     },
     computed: {
+      // 手机端已选件数：按已选商品数量合计
+      mobileSelectedCount() {
+        return this.mobileSelectedItems.reduce(function (sum, item) {
+          return sum + (item.operNumber - 0 || 0)
+        }, 0)
+      },
       // 手机端列表：按搜索关键字在前端过滤已加载的预警商品
       mobileList() {
         var keyword = (this.mobileKeyword || '').trim().toLowerCase()
@@ -381,26 +389,75 @@
           }
         })
       },
-      /** 采购：计数加入已选；停用商品拦截 */
+      /** 商品选择唯一键：同一 SKU 在不同仓库的预警行合并为一款商品 */
+      mobileGoodsKey (item) {
+        return String(item.skuCode || item.skuId || item._key)
+      },
+      /** 库存预警行 → 请购单商品行（字段结构与添加商品弹层回传的 raw 一致） */
+      buildPurchaseGoods (item) {
+        return {
+          _selectKey: this.mobileGoodsKey(item),
+          id: item.MId != null ? item.MId : item.mid,
+          meId: item.skuId,
+          sku: item.skuId,
+          skuCode: item.skuCode,
+          name: item.MName || item.mname,
+          standard: item.MStandard || item.mstandard,
+          model: item.MModel || item.mmodel,
+          mBarCode: item.barCode,
+          unit: item.materialUnit,
+          stock: item.currentNumber,
+          categoryId: item.categoryId,
+          imgName: item.imgName,
+          specJson: item.specJson,
+          specSummary: item.specSummary,
+          // 请购单按进货价计价，缺失时退回接口返回的价格
+          purchaseDecimal: item.purchaseDecimal != null ? item.purchaseDecimal : item.price,
+          commodityDecimal: item.price,
+          retailPrice: item.price,
+          operNumber: 1
+        }
+      },
+      /** 采购：加入已选商品；停用商品拦截 */
       onMobileBuy (item) {
         if (this.isMobileDisabled(item)) {
           this.$message.warning('商品已停用，无法采购')
           return
         }
-        this.mobileSelectedCount += 1
+        var key = this.mobileGoodsKey(item)
+        var target = this.mobileSelectedItems.find(function (row) {
+          return row._selectKey === key
+        })
+        if (target) {
+          // 重复点击同一商品：数量累加
+          target.operNumber = (target.operNumber - 0) + 1
+        } else {
+          this.mobileSelectedItems.push(this.buildPurchaseGoods(item))
+        }
         this.buyingKey = item._key
         var that = this
         setTimeout(function () {
           if (that.buyingKey === item._key) that.buyingKey = ''
         }, 900)
-        this.$message.success('已加入采购 1 件')
+        this.$message.success('已加入请购单 1 件')
       },
+      /** 已选：携带已选商品打开请购单并回填 */
       onMobileSelectedClick () {
-        if (!this.mobileSelectedCount) {
+        if (!this.mobileSelectedItems.length) {
           this.$message.info('请先点击采购加入商品')
           return
         }
-        this.$message.info('已选 ' + this.mobileSelectedCount + ' 件，可前往采购单')
+        var resolved = this.$router.resolve('/bill/purchase_apply')
+        if (!resolved || !resolved.route || !resolved.route.matched.length) {
+          this.$message.warning('未找到请购单页面，请检查菜单权限')
+          return
+        }
+        var list = this.mobileSelectedItems.map(function (item) {
+          return Object.assign({}, item)
+        })
+        savePurchaseApplyPrefill(list)
+        this.mobileSelectedItems = []
+        this.$router.push('/bill/purchase_apply').catch(function () {})
       },
       /** 拍照识别：识别文字回填搜索关键字 */
       onOcrOk (res) {

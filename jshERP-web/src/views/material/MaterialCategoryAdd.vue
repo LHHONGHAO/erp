@@ -36,10 +36,9 @@
           <div v-for="(module, mIndex) in specModules" :key="mIndex" class="mca-spec-card">
             <div class="mca-spec-card-head">
               <div class="mca-spec-switch">
-                <a-switch size="small" v-model="module.enableImage" />
+                <a-switch size="small" :checked="!!module.enableImage" @change="onSpecImageEnableChange(mIndex, $event)" />
                 <span class="mca-spec-switch-label">添加规格图片</span>
               </div>
-              <a-icon type="delete" class="mca-spec-card-del" @click="removeSpecModule(mIndex)" />
             </div>
             <div class="mca-spec-divider"></div>
             <div
@@ -159,8 +158,12 @@
       addSpecModule() {
         this.specModules.push({ enableImage: false, childNames: [] })
       },
-      removeSpecModule(index) {
-        this.specModules.splice(index, 1)
+      // 只允许一个规格维度启用图片：开启当前项时自动关闭其他项
+      onSpecImageEnableChange(index, checked) {
+        const enabled = !!checked
+        this.specModules.forEach((module, mIndex) => {
+          this.$set(module, 'enableImage', enabled && mIndex === index)
+        })
       },
       // 卡片内新增一行规格值
       addSpecValue(index) {
@@ -282,12 +285,6 @@
     font-size: 14px;
     color: #333;
     white-space: nowrap;
-  }
-
-  .mca-spec-card-del {
-    flex: none;
-    color: #ff4d4f;
-    font-size: 16px;
   }
 
   .mca-spec-divider {

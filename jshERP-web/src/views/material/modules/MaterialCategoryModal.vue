@@ -58,10 +58,9 @@
             <div v-for="(module, mIndex) in specModules" :key="mIndex" class="mcm-spec-card">
               <div class="mcm-spec-card-head">
                 <div class="mcm-spec-switch">
-                  <a-switch size="small" v-model="module.enableImage" />
+                  <a-switch size="small" :checked="!!module.enableImage" @change="onSpecImageEnableChange(mIndex, $event)" />
                   <span class="mcm-spec-switch-label">可添加规格图片</span>
                 </div>
-                <a-button type="link" size="small" class="mcm-spec-card-del" @click="removeSpecModule(mIndex)"><a-icon type="delete" /></a-button>
               </div>
               <div class="mcm-spec-divider"></div>
               <div v-for="(value, vIndex) in module.childNames" :key="vIndex" class="mcm-spec-value-row">
@@ -171,6 +170,15 @@
         this.parentId = this.model.parentId;
         // 一级类目无规格值
         this.specModules = this.model.parentId ? this.parseSpecConfig(this.model.specConfig) : []
+        // 图片配置为单选：历史数据如有多个启用项，仅保留第一个
+        let imageEnabled = false
+        this.specModules.forEach(module => {
+          if (module.enableImage && !imageEnabled) {
+            imageEnabled = true
+          } else if (module.enableImage) {
+            this.$set(module, 'enableImage', false)
+          }
+        })
         this.visible = true;
         this.loadTreeData();
         this.$nextTick(() => {
@@ -266,7 +274,13 @@
       addSpecModule() {
         this.specModules.push({ enableImage: false, childNames: [] })
       },
-      removeSpecModule(index) { this.specModules.splice(index, 1) },
+      // 只允许一个规格维度启用图片：开启当前项时自动关闭其他项
+      onSpecImageEnableChange(index, checked) {
+        const enabled = !!checked
+        this.specModules.forEach((module, mIndex) => {
+          this.$set(module, 'enableImage', enabled && mIndex === index)
+        })
+      },
       // 卡片内新增一行规格值
       addSpecValue(index) {
         this.specModules[index].childNames.push('')
@@ -361,9 +375,6 @@
     font-size: 14px;
     color: #333;
     white-space: nowrap;
-  }
-  .mcm-spec-card-del {
-    padding: 0;
   }
   .mcm-spec-divider {
     height: 1px;

@@ -70,10 +70,9 @@
           <div v-for="(module, mIndex) in specModules" :key="mIndex" class="mcl-spec-card">
             <div class="mcl-spec-head">
               <div class="mcl-spec-switch">
-                <a-switch size="small" v-model="module.enableImage" />
+                <a-switch size="small" :checked="!!module.enableImage" @change="onSpecImageEnableChange(mIndex, $event)" />
                 <span>可添加规格图片</span>
               </div>
-              <a-icon type="delete" class="mcl-spec-del" @click="removeSpecModule(mIndex)" />
             </div>
             <div v-for="(child, childIndex) in module.childNames" :key="childIndex" class="mcl-spec-value">
               <a-input
@@ -523,6 +522,15 @@ export default {
               record.unit = res.data.unit
             }
             this.specModules = this.parseSpecConfig(record.specConfig)
+            // 图片配置为单选：历史数据如有多个启用项，仅保留第一个
+            let imageEnabled = false
+            this.specModules.forEach(module => {
+              if (module.enableImage && !imageEnabled) {
+                imageEnabled = true
+              } else if (module.enableImage) {
+                this.$set(module, 'enableImage', false)
+              }
+            })
             console.log('onSelect-record', record)
             this.currSelected = Object.assign({}, record)
             this.model = this.currSelected
@@ -731,9 +739,15 @@ export default {
     addSpecModule() {
       this.specModules.push({ enableImage: false, childNames: [] })
     },
+    // 只允许一个规格维度启用图片：开启当前项时自动关闭其他项
+    onSpecImageEnableChange(index, checked) {
+      const enabled = !!checked
+      this.specModules.forEach((module, mIndex) => {
+        this.$set(module, 'enableImage', enabled && mIndex === index)
+      })
+    },
     addChildSpec(index) { this.$set(this.specModules[index], 'childNames', (this.specModules[index].childNames || []).concat([''])) },
     removeChildSpec(index, childIndex) { this.specModules[index].childNames.splice(childIndex, 1) },
-    removeSpecModule(index) { this.specModules.splice(index, 1) },
     // 手机端子规格输入：数组下标赋值需用 $set 才能触发视图更新
     onMobileChildSpecChange(moduleIndex, childIndex, event) {
       const value = event && event.target ? event.target.value : ''

@@ -23,72 +23,69 @@
       </div>
     </template>
 
-    <div class="sw-mobile">
-      <div class="sw-summary">
-        <span>共 <b>{{ mobileList.length }}</b> 项低于预警库存</span>
-        <span class="sw-summary__rule"><i></i>未设置最低库存按 3 预警</span>
-      </div>
+    <!-- 页面底色由标准手机页面壳统一提供，这里只保留汇总条与列表，不再自铺灰色底页 -->
+    <div class="sw-summary">
+      <span>共 <b>{{ mobileList.length }}</b> 项低于预警库存</span>
+      <span class="sw-summary__rule"><i></i>未设置最低库存按 3 预警</span>
+    </div>
 
-      <div class="sw-list">
+    <div class="sw-list">
+      <div
+        v-for="item in mobileList"
+        :key="item._key"
+        class="sw-swipe"
+        :class="{ 'is-open': swipeOpenKey === item._key, 'is-dragging': dragKey === item._key }">
+        <!-- 左滑露出的停用按钮：静止态透明，避免红色边缘透出卡片轮廓 -->
+        <div class="sw-swipe__action" @click.stop="onSwipeDisable(item)">停用</div>
+        <!-- 白卡：左滑时随手指位移，右侧露出停用按钮；卡片状态直接挂在白卡上，不再多套一层 -->
         <div
-          v-for="item in mobileList"
-          :key="item._key"
-          class="sw-swipe"
-          :class="{ 'is-open': swipeOpenKey === item._key, 'is-dragging': dragKey === item._key }">
-          <!-- 左滑露出的停用按钮：静止态透明，避免红色边缘透出卡片轮廓 -->
-          <div class="sw-swipe__action" @click.stop="onSwipeDisable(item)">停用</div>
-          <div
-            class="sw-swipe__content"
-            :class="{ 'is-dragging': dragKey === item._key }"
-            :style="swipeStyle(item)"
-            @touchstart="onSwipeStart($event, item)"
-            @touchmove="onSwipeMove($event, item)"
-            @touchend="onSwipeEnd(item)"
-            @touchcancel="onSwipeEnd(item)">
-            <div
-              class="sw-card"
-              :class="{
-                'is-disabled': isMobileDisabled(item),
-                'is-selected': mobileQtyOf(item) > 0
-              }">
-              <!-- 标准商品卡片：图片高度=四行文字高度，信息行替换为 库存/采购价/供货商 -->
-              <mobile-product-card
-                :card="item.card"
-                :image-size="72"
-                :spec-line-height="18"
-                :line-heights="[18, 18, 18, 18]"
-                meta-full-width
-                @click="onCardTap(item)">
-                <template #nameExtra>
-                  <span v-if="isMobileDisabled(item)" class="sw-card__off">已停用</span>
-                </template>
-                <template #metaExtra>
-                  <div class="sw-meta">
-                    <span class="sw-meta__kv">
-                      <span class="sw-meta__label">库存</span>
-                      <span class="sw-meta__value" :class="{ 'is-risk': Number(item.currentNumber) < 0 }">{{ formatNumber(item.currentNumber) }}</span>
-                    </span>
-                    <span class="sw-meta__kv sw-meta__kv--grow">
-                      <span class="sw-meta__label">供货商</span>
-                      <span class="sw-meta__value sw-meta__value--ellipsis">—</span>
-                    </span>
-                  </div>
-                </template>
-              </mobile-product-card>
-              <!-- 数字加减组件：下底边与卡片垂直中线对齐，数量大于 0 时显示 -->
-              <mobile-qty-stepper
-                v-if="mobileQtyOf(item) > 0"
-                class="sw-stepper"
-                :value="mobileQtyOf(item)"
-                :min="0"
-                @change="delta => changeMobileQty(item, delta)" />
-            </div>
-          </div>
+          class="sw-swipe__content"
+          :class="{
+            'is-dragging': dragKey === item._key,
+            'is-disabled': isMobileDisabled(item),
+            'is-selected': mobileQtyOf(item) > 0
+          }"
+          :style="swipeStyle(item)"
+          @touchstart="onSwipeStart($event, item)"
+          @touchmove="onSwipeMove($event, item)"
+          @touchend="onSwipeEnd(item)"
+          @touchcancel="onSwipeEnd(item)">
+          <!-- 标准商品卡片：图片高度=四行文字高度，信息行替换为 库存/供货商 -->
+          <mobile-product-card
+            :card="item.card"
+            :image-size="72"
+            :spec-line-height="18"
+            :line-heights="[18, 18, 18, 18]"
+            meta-full-width
+            @click="onCardTap(item)">
+            <template #nameExtra>
+              <span v-if="isMobileDisabled(item)" class="sw-off">已停用</span>
+            </template>
+            <template #metaExtra>
+              <div class="sw-meta">
+                <span class="sw-meta__kv">
+                  <span class="sw-meta__label">库存</span>
+                  <span class="sw-meta__value" :class="{ 'is-risk': Number(item.currentNumber) < 0 }">{{ formatNumber(item.currentNumber) }}</span>
+                </span>
+                <span class="sw-meta__kv sw-meta__kv--grow">
+                  <span class="sw-meta__label">供货商</span>
+                  <span class="sw-meta__value sw-meta__value--ellipsis">—</span>
+                </span>
+              </div>
+            </template>
+          </mobile-product-card>
+          <!-- 数字加减组件：下底边与卡片垂直中线对齐，数量大于 0 时显示 -->
+          <mobile-qty-stepper
+            v-if="mobileQtyOf(item) > 0"
+            class="sw-stepper"
+            :value="mobileQtyOf(item)"
+            :min="0"
+            @change="delta => changeMobileQty(item, delta)" />
         </div>
-
-        <div v-if="mobileLoading" class="sw-state">加载中…</div>
-        <div v-else-if="!mobileList.length" class="sw-state">没有匹配的库存预警商品</div>
       </div>
+
+      <div v-if="mobileLoading" class="sw-state">加载中…</div>
+      <div v-else-if="!mobileList.length" class="sw-state">没有匹配的库存预警商品</div>
     </div>
 
     <template #overlay>
@@ -258,7 +255,6 @@
         },
         depotList: [],
         categoryTree:[],
-        tabKey: "1",
         pageName: 'stockWarningReport',
         // 默认索引
         defDataIndex:['rowIndex','depotName','barCode','mname','mstandard','mmodel','materialUnit','currentNumber',
@@ -337,10 +333,9 @@
       this.getDepotData()
       this.loadCategoryTreeData()
       this.initColumnsSetting()
-      this.handleChangeOtherField(0)
+      this.handleChangeOtherField()
     },
     mounted () {
-      this.isNarrowScreen = window.innerWidth <= 768
       this._onResize = () => {
         var mobile = window.innerWidth <= 768
         if (mobile === this.isNarrowScreen) return
@@ -602,30 +597,16 @@
           }
         })
       },
-      //动态替换扩展字段
-      handleChangeOtherField(showQuery) {
+      //动态替换扩展字段（本页列为 motherField1~3，需覆盖 mixin 的 otherField 版本）
+      handleChangeOtherField() {
         let mpStr = getMpListShort(Vue.ls.get('materialPropertyList'))
-        if(mpStr) {
-          let mpArr = mpStr.split(',')
-          if(mpArr.length ===3) {
-            if(showQuery) {
-              this.queryTitle.mp1 = mpArr[0]
-              this.queryTitle.mp2 = mpArr[1]
-              this.queryTitle.mp3 = mpArr[2]
-            }
-            for (let i = 0; i < this.defColumns.length; i++) {
-              if(this.defColumns[i].dataIndex === 'motherField1') {
-                this.defColumns[i].title = mpArr[0]
-              }
-              if(this.defColumns[i].dataIndex === 'motherField2') {
-                this.defColumns[i].title = mpArr[1]
-              }
-              if(this.defColumns[i].dataIndex === 'motherField3') {
-                this.defColumns[i].title = mpArr[2]
-              }
-            }
-          }
-        }
+        if (!mpStr) return
+        let mpArr = mpStr.split(',')
+        if (mpArr.length !== 3) return
+        this.defColumns.forEach((col) => {
+          let fieldIndex = ['motherField1', 'motherField2', 'motherField3'].indexOf(col.dataIndex)
+          if (fieldIndex > -1) col.title = mpArr[fieldIndex]
+        })
       },
       exportExcel() {
         let list = []
@@ -645,15 +626,7 @@
   }
 </script>
 <style scoped>
-  @import '~@assets/less/common.less';
-
   /* ==================== 手机端：库存预警 ==================== */
-  .sw-mobile {
-    min-height: 100%;
-    margin: -8px -12px 0;
-    padding: 8px 12px 0;
-    background: #f5f5f5;
-  }
   /* 汇总条：滚动时固定在顶部 */
   .sw-summary {
     position: sticky;
@@ -728,44 +701,42 @@
   .sw-swipe__content.is-dragging {
     transition: none;
   }
-  .sw-card {
-    position: relative;
-  }
-  .sw-card.is-disabled {
-    opacity: .55;
-  }
   /* 卡片固定四行：名称/规格单行省略，信息行保持整行宽度 */
-  .sw-card ::v-deep .mpc-card {
+  .sw-swipe__content ::v-deep .mpc-card {
     margin-bottom: 0;
     /* 外层 .sw-swipe__content 是唯一卡片：内层标准卡片重置为透明行 */
     background: transparent;
     border: 0;
     border-radius: 0;
   }
-  .sw-card ::v-deep .mpc-card__name {
+  /* 停用态只淡化卡片内容，保留白卡不透明，避免露出背后的停用按钮 */
+  .sw-swipe__content.is-disabled ::v-deep .mpc-card {
+    opacity: .55;
+  }
+  .sw-swipe__content ::v-deep .mpc-card__name {
     flex-wrap: nowrap;
   }
-  .sw-card ::v-deep .mpc-card__name-text,
-  .sw-card ::v-deep .mpc-card__spec-value {
+  .sw-swipe__content ::v-deep .mpc-card__name-text,
+  .sw-swipe__content ::v-deep .mpc-card__spec-value {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     word-break: normal;
   }
   /* 数量大于 0 时给名称与规格行右侧留出加减组件空间 */
-  .sw-card.is-selected ::v-deep .mpc-card__name,
-  .sw-card.is-selected ::v-deep .mpc-card__spec {
+  .sw-swipe__content.is-selected ::v-deep .mpc-card__name,
+  .sw-swipe__content.is-selected ::v-deep .mpc-card__spec {
     padding-right: 62px;
   }
-  /* 加减组件：下底边与卡片垂直中线对齐 */
+  /* 加减组件：下底边与卡片垂直中线对齐（白卡有 14px 内边距，右偏移需加上） */
   .sw-stepper {
     position: absolute;
-    right: 12px;
+    right: 26px;
     top: 50%;
     transform: translateY(-100%);
     z-index: 2;
   }
-  /* 信息行：库存 / 采购价 / 供货商 */
+  /* 信息行：库存 / 供货商 */
   .sw-meta {
     display: flex;
     align-items: baseline;
@@ -801,7 +772,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .sw-card__off {
+  .sw-off {
     flex: none;
     font-size: 10px;
     font-weight: 500;

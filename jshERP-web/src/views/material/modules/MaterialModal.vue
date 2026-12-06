@@ -495,16 +495,22 @@
         <div class="agg-footer-wrap">
           <div v-if="aggSaveHint" class="agg-footer-hint" :class="{ 'is-error': aggSaveHintError }">{{ aggSaveHint }}</div>
           <div class="agg-footer">
-            <a-button type="primary" class="agg-footer-btn" :loading="confirmLoading || aggSaving" @click="saveSpecAggregate">填写商品信息</a-button>
+            <a-button type="primary" class="agg-footer-btn" :loading="confirmLoading || aggSaving" @click="saveSpecAggregate">保存</a-button>
           </div>
         </div>
       </template>
       <a-spin :spinning="specAggregateLoading">
-        <!-- 顶栏独立卡片：识别到的文字，置顶显示且不随内容滚动 -->
+        <!-- 顶栏独立卡片：识别到的文字，左侧原图缩略图，右侧文字标签自动换行填充 -->
         <div v-if="specAggregateResult && allOcrTags.length" class="agg-ocr-card">
-          <div class="agg-ocr-list">
-            <a-tag v-for="(tag, tIndex) in ocrTagList" :key="'ocr-' + tIndex" class="agg-ocr-item"
-                   :title="formatOcrCardTag(tag)" @click="fillFocusedInput(tag)">{{ formatOcrCardTag(tag) }}</a-tag>
+          <div class="agg-ocr-body">
+            <div v-if="specAggregateResult.imagePath" class="agg-ocr-thumb" title="点击查看大图" @click="openAggImagePreview">
+              <img :src="getSkuImgUrl(specAggregateResult.imagePath)" alt="" />
+              <span class="agg-ocr-thumb-zoom"><a-icon type="zoom-in" /></span>
+            </div>
+            <div class="agg-ocr-list">
+              <a-tag v-for="(tag, tIndex) in ocrTagList" :key="'ocr-' + tIndex" class="agg-ocr-item"
+                     :title="formatOcrCardTag(tag)" @click="fillFocusedInput(tag)">{{ formatOcrCardTag(tag) }}</a-tag>
+            </div>
           </div>
         </div>
         <div v-if="specAggregateResult" class="agg-sheet-card">
@@ -536,7 +542,6 @@
             <div v-for="(dim, dIndex) in group.dimensions" :key="group.index + '-' + dIndex" class="agg-dim">
               <div class="agg-dim-name">
                 <span class="agg-dim-title">规格{{ dIndex + 1 }}</span>
-                <a-button size="small" type="link" icon="delete" style="margin-left:auto;padding:0" @click="group.dimensions.splice(dIndex, 1)" />
               </div>
               <div class="agg-values">
                 <div class="agg-value">
@@ -571,13 +576,109 @@
                        @click="applyChildCandidate(dim, child, cand)">{{ cand }}</a>
                   </div>
                 </div>
+                <!-- 该维度追加的规格值：点一次只给当前规格增加一行，各维度互不影响 -->
+                <div v-for="(extra, eIndex) in (dim.extraValues || [])" :key="'agg-extra-' + group.index + '-' + dIndex + '-' + eIndex" class="agg-value">
+                  <div v-if="!(dim.childNames || []).length" class="agg-value-row">
+                    <span class="agg-value-label">规格值：</span>
+                    <a-input v-model="extra.value" size="small" placeholder="请输入规格值" @change="onAggDimValueChanged(dim)" />
+                    <label v-if="dim.enableImage" class="agg-spec-img-upload">
+                      <input type="file" accept="image/*" class="agg-spec-img-file" @change="onAggSpecImageChange($event, extra)" />
+                      <img v-if="extra.image" :src="getSkuImgUrl(extra.image)" />
+                      <a-icon v-else type="plus" />
+                    </label>
+                    <a-icon type="close" class="agg-row-close" @click="removeAggDimValue(dim, eIndex)" />
+                  </div>
+                  <template v-else>
+                    <div v-for="(child, childIndex) in (dim.childNames || [])" :key="'extra-child-' + child" class="agg-value-row">
+                      <span class="agg-value-label">{{ child }}：</span>
+                      <a-input v-model="extra.subValues[child]" size="small" :placeholder="child" @change="onAggDimValueChanged(dim)" />
+                      <label v-if="childIndex === 0 && dim.enableImage" class="agg-spec-img-upload">
+                        <input type="file" accept="image/*" class="agg-spec-img-file" @change="onAggSpecImageChange($event, extra)" />
+                        <img v-if="extra.image" :src="getSkuImgUrl(extra.image)" />
+                        <a-icon v-else type="plus" />
+                      </label>
+                      <a-icon v-if="childIndex === 0" type="close" class="agg-row-close" @click="removeAggDimValue(dim, eIndex)" />
+                    </div>
+                  </template>
+                </div>
+                <button type="button" class="agg-spec-add-btn" @click="addAggDimValue(dim)">
+                  <a-icon type="plus" />
+                  <span>添加规格值</span>
+                </button>
               </div>
             </div>
           </template>
-          <!-- 价格设置与规格设置在独立弹层：底栏「商品保存」校验后打开，保存时同步写入全部 SKU -->
+          <!-- 价格设置已合并到本页：已设置规格商品 + 价格信息 + 填写进度，说明见下方价格卡片 -->
+        </div>
+        <!-- 合并页：已设置规格商品与价格信息（原「价格设置」弹层内容） -->
+        <div v-if="specAggregateResult" class="agg-sheet-card agg-price-sheet" data-kb-overlay="off">
+          <a-divider orientation="left" style="margin:8px 0 6px;font-size:13px">已设置规格商品</a-divider>
+          <div class="sheet-combo-list">
+            <div v-for="(row, rIndex) in sheetComboRows" :key="'agg-combo-' + rIndex" class="sheet-combo-row"
+                 :class="{ 'is-batch': sheetBatchRows.indexOf(row) !== -1, 'is-done': isSheetPriceFilled(row), 'is-on': sheetSelectedRows.indexOf(row) !== -1 }" @click="toggleSheetSkuRow(row)">
+              <div class="sheet-combo-head">
+                <span class="sheet-combo-name">{{ shortSkuText(row) }}</span>
+                <span class="sheet-combo-tag" :class="{ 'is-done': isSheetPriceFilled(row) }">{{ isSheetPriceFilled(row) ? '已填' : '待填' }}</span>
+              </div>
+              <div class="sheet-combo-detail">
+                <span>进货价 {{ row.purchaseDecimal || '-' }}</span>
+                <span>零售价 {{ row.commodityDecimal || '-' }}</span>
+                <span>最低价 {{ row.lowDecimal || '-' }}</span>
+                <span>划线价 {{ row.marketPrice || '-' }}</span>
+              </div>
+            </div>
+          </div>
+          <div v-if="!sheetComboRows.length" class="sheet-choice-empty">暂无 SKU，请先设置规格</div>
+          <div class="agg-price-hint">点选商品卡片（可多选）→ 下方填写价格，写入选中 SKU</div>
+
+          <a-divider orientation="left" style="margin:10px 0 6px;font-size:13px">
+            价格信息<span v-if="sheetSelectedRow" class="agg-price-selected">（{{ shortSkuText(sheetSelectedRow) }}）</span>
+          </a-divider>
+          <div v-if="sheetSelectedRow" class="sheet-price-grid">
+            <label class="sheet-price-field">
+              <span class="sheet-price-label">进货价 <span class="sheet-price-req">*</span></span>
+              <a-input :value="sheetSelectedRow.purchaseDecimal" class="sheet-price-input" placeholder="必填"
+                       inputmode="decimal" @input="onSheetPriceInput('purchaseDecimal', $event)" />
+            </label>
+            <label class="sheet-price-field">
+              <span class="sheet-price-label">零售价 <span class="sheet-price-req">*</span></span>
+              <a-input :value="sheetSelectedRow.commodityDecimal" class="sheet-price-input" placeholder="必填"
+                       inputmode="decimal" @input="onSheetPriceInput('commodityDecimal', $event)" />
+            </label>
+            <label class="sheet-price-field">
+              <span class="sheet-price-label">最低价</span>
+              <a-input :value="sheetSelectedRow.lowDecimal" class="sheet-price-input" placeholder="0.00"
+                       inputmode="decimal" @input="onSheetPriceInput('lowDecimal', $event)" />
+            </label>
+            <label class="sheet-price-field">
+              <span class="sheet-price-label">划线价</span>
+              <a-input :value="sheetSelectedRow.marketPrice" class="sheet-price-input" placeholder="0.00"
+                       inputmode="decimal" @input="onSheetPriceInput('marketPrice', $event)" />
+            </label>
+          </div>
+          <div v-else class="sheet-choice-empty">{{ sheetComboRows.length ? '请选择商品卡片' : '暂无 SKU，请先设置规格' }}</div>
+
+          <!-- 价格填写进度：左进度条 + 右批量设置，无卡片背景、无提示文本 -->
+          <div class="agg-price-progress">
+            <div class="agg-price-progress-main">
+              <div class="agg-price-progress-head">
+                <span class="agg-price-progress-title">价格填写进度</span>
+                <span class="agg-price-progress-num"><b>{{ aggPriceFillStat.filled }}</b> / {{ aggPriceFillStat.total }}</span>
+              </div>
+              <div class="agg-price-progress-track">
+                <div class="agg-price-progress-fill" :style="{ width: aggPriceFillStat.percent + '%' }"></div>
+              </div>
+            </div>
+            <a-button class="agg-price-batch-btn" :disabled="!sheetSelectedRows.length" @click="batchSetSheetPrices">批量设置</a-button>
+          </div>
         </div>
       </a-spin>
     </a-modal>
+    <!-- 识别原图大图预览：点击任意位置关闭 -->
+    <div v-if="aggImagePreviewVisible" class="agg-image-lightbox" @click="closeAggImagePreview">
+      <img class="agg-image-lightbox-img" :src="getSkuImgUrl(specAggregateResult && specAggregateResult.imagePath)" alt="" />
+      <div class="agg-image-lightbox-hint">点击任意位置关闭</div>
+    </div>
     <!-- 价格设置弹层：规格设置 + 价格信息，保存后写入商品 -->
     <a-modal
       :visible="priceSheetVisible"
@@ -905,6 +1006,8 @@
         aggSaving: false,
         aggSaveHint: '',
         aggSaveHintError: false,
+        // 识别原图大图预览（识别到的文字卡片左上角缩略图点击打开）
+        aggImagePreviewVisible: false,
         // 规格图片识别原文，键为 mIndex_vIndex，保存商品时用于纠错学习
         specOcrRawMap: {},
         specJudgements: [],
@@ -1239,6 +1342,20 @@
       /** 价格填写进度：仅在打开价格页、点击批量设置后重新统计，输入过程中不实时变化 */
       priceFillStat() {
         return this.priceFillSnapshot
+      },
+      /** 合并页价格填写进度：按全部待填 SKU 实时统计，进货价与零售价都填写才算完成 */
+      aggPriceFillStat() {
+        let rows = this.meTable.dataSource || []
+        let filled = 0
+        for (let i = 0; i < rows.length; i++) {
+          if (rows[i] && this.isSheetPriceFilled(rows[i])) filled++
+        }
+        let total = rows.length
+        return {
+          filled: filled,
+          total: total,
+          percent: total ? Math.round(filled / total * 100) : 0
+        }
       },
       selectedFilterCount() {
         let total = 0
@@ -1872,6 +1989,8 @@
         this.$confirm({
           title: '提示',
           content: '当前有未提交的数据，离开后数据将丢失，确定离开？',
+          // 识别结果页 zIndex 1150、价格设置页 1160，确认框须更高否则会被遮挡
+          zIndex: 1200,
           okText: '确定',
           cancelText: '继续编辑',
           onOk () {
@@ -2216,6 +2335,8 @@
             that.$confirm({
               title: 'SKU条码已存在',
               content: `以下条码已被其他商品使用：\n${skuConflictCodes.join('、')}\n是否仍要保存？`,
+              // 识别结果页 zIndex 1150、价格设置页 1160，确认框须更高否则会被遮挡
+              zIndex: 1200,
               okText: '继续保存',
               cancelText: '取消',
               onOk: () => {
@@ -2242,6 +2363,8 @@
           this.$confirm({
             title: '商品已存在',
             content: `商品码「${materialCode}」已存在，是否更新现有商品信息？`,
+            // 识别结果页 zIndex 1150、价格设置页 1160，确认框须更高否则会被遮挡
+            zIndex: 1200,
             okText: '更新商品',
             cancelText: '添加商品',
             onOk: () => {
@@ -2824,6 +2947,7 @@
         this.aggSaving = false
         this.aggSaveHint = ''
         this.aggSaveHintError = false
+        this.aggImagePreviewVisible = false
         this.specAggregateVisible = true
         this.specAggregateLoading = true
         // 属性名别名：现有基础属性名/别名 + 已学习的识别别名
@@ -2855,6 +2979,14 @@
           // 记录自动回填结果：归一化后的值只要用户不改，也算一次正确确认
           this.baseAutoFillMap = Object.assign({}, res.data.commonProps || {})
           this.aggFocus = null
+          // 合并页：识别结果先同步为 SKU，价格信息区可直接查看/填写
+          this.$nextTick(() => {
+            this.syncAggregateSpecsToModules()
+            // 等规格同步触发的 SKU 行生成完成后再默认选中第一个商品
+            setTimeout(() => {
+              if (this.specAggregateVisible) this.initSheetSkuSelection()
+            }, 0)
+          })
         }).catch(() => {
           this.specAggregateLoading = false
           this.specAggregateVisible = false
@@ -3059,6 +3191,7 @@
             this.$set(prop, 'rejected', true)
           }
         })
+        this.syncAggregateSpecsToModules()
       },
       /** 为所有基础属性补上可编辑的空值，保证 v-model 响应式 */
       prepareAggregateProps() {
@@ -3098,6 +3231,7 @@
           } else {
             this.$set(dim, 'value', value)
           }
+          this.syncAggregateSpecsToModules()
         }
       },
       /** 确认时学习自动归一化的属性名与子规格名 */
@@ -3160,6 +3294,8 @@
           let specModule = this.findSpecModuleByKey(dim.specKey)
           this.$set(dim, 'enableImage', !!(specModule && specModule.enableImage))
           if (dim.image === undefined || dim.image === null) this.$set(dim, 'image', '')
+          // 一个规格维度支持追加多个规格值（“＋ 添加规格值”逐行追加）
+          if (!Array.isArray(dim.extraValues)) this.$set(dim, 'extraValues', [])
         })
       },
       /** 判断已填写的规格值是否与聚合结果中的维度值相同 */
@@ -3188,6 +3324,7 @@
         this.aggSaving = false
         this.aggSaveHint = ''
         this.aggSaveHintError = false
+        this.aggImagePreviewVisible = false
       },
       /** 识别结果页底部保存提示（弹层内可见，避免提示被弹层遮挡） */
       showAggSaveHint(text, isError) {
@@ -3221,21 +3358,27 @@
       applyChildCandidate(dim, child, value) {
         if (!dim.subValues) this.$set(dim, 'subValues', {})
         this.$set(dim.subValues, child, value)
+        this.syncAggregateSpecsToModules()
       },
       markAggregateSpecCorrected(dim) {
-        if (!dim || !dim.needConfirm) return
-        if (String(dim.value || '').trim() === String(dim.rawValue || '').trim()) return
-        this.$set(dim, 'reviewAccepted', true)
-        this.$set(dim, 'needConfirm', false)
+        if (dim && dim.needConfirm && String(dim.value || '').trim() !== String(dim.rawValue || '').trim()) {
+          this.$set(dim, 'reviewAccepted', true)
+          this.$set(dim, 'needConfirm', false)
+        }
+        // 规格值改动后实时同步到 SKU 与价格行
+        this.syncAggregateSpecsToModules()
       },
       markAggregateChildCorrected(dim, child) {
-        if (!dim || !child || !dim.needConfirm) return
-        const raw = dim.rawSubValues && dim.rawSubValues[child]
-        const current = dim.subValues && dim.subValues[child]
-        if (String(current || '').trim() === String(raw || '').trim()) return
-        const accepted = Object.assign({}, dim.reviewAcceptedChildren || {}, { [child]: true })
-        this.$set(dim, 'reviewAcceptedChildren', accepted)
-        if (Object.keys(dim.rawSubValues || {}).every(name => accepted[name])) this.$set(dim, 'needConfirm', false)
+        if (dim && child && dim.needConfirm) {
+          const raw = dim.rawSubValues && dim.rawSubValues[child]
+          const current = dim.subValues && dim.subValues[child]
+          if (String(current || '').trim() !== String(raw || '').trim()) {
+            const accepted = Object.assign({}, dim.reviewAcceptedChildren || {}, { [child]: true })
+            this.$set(dim, 'reviewAcceptedChildren', accepted)
+            if (Object.keys(dim.rawSubValues || {}).every(name => accepted[name])) this.$set(dim, 'needConfirm', false)
+          }
+        }
+        this.syncAggregateSpecsToModules()
       },
       clearAggFieldError(field) {
         if (!this.aggFieldErrors[field]) return
@@ -3329,80 +3472,9 @@
             }
           })
         }
-        // 2. 规格值：单图单商品，每个维度最多一个值；同值不重复，并记录识别原文供保存后学习
-        //    先清理历史遗留的半成品（部分子项有值、部分为空），否则会导致「已补全仍提示补全」
-        ;(this.specModules || []).forEach(module => {
-          if (!module || !(module.childNames || []).length) return
-          let names = module.childNames
-          let kept = []
-          ;(module.values || []).forEach(item => {
-            let filled = names.filter(n => String((item.subValues || {})[n] || '').trim()).length
-            if (filled > 0 && filled < names.length) return
-            if (filled === names.length && kept.some(k => this.isSameSpecValue(module, k, item))) return
-            kept.push(item)
-          })
-          if (!kept.some(item => names.every(n => !String((item.subValues || {})[n] || '').trim()))) {
-            let blank = { text: '', image: '', subValues: {} }
-            names.forEach(n => { blank.subValues[n] = '' })
-            kept.push(blank)
-          }
-          module.values = kept
-        })
-        ;(result.dimensions || []).forEach(dim => {
-          // 严格按规格唯一标识回填，找不到就明确提示，不按下标猜位置
-          let module = this.findSpecModuleByKey(dim.specKey)
-          if (!module) {
-            this.showAggSaveHint('规格「' + (dim.specName || dim.name || '') + '」已不存在，未回填', true)
-            return
-          }
-          let mIndex = this.specModules.indexOf(module)
-          let text = (dim.value || '').trim()
-          let subValues = {}
-          ;(dim.childNames || []).forEach(name => {
-            let sub = ((dim.subValues && dim.subValues[name]) || '').trim()
-            if (sub) subValues[name] = sub
-          })
-          if (module.childNames && module.childNames.length && Object.keys(subValues).length) {
-            text = module.childNames.map(name => subValues[name] || '').join('/')
-          }
-          if (!text && !Object.keys(subValues).length) return
-          let val = { value: text, subValues: subValues }
-          let target = module.values.find(item => this.isSameSpecValue(module, item, val))
-          if (!target) {
-            target = { text: text, image: '', subValues: {} }
-            ;(module.childNames || []).forEach(name => {
-              target.subValues[name] = subValues[name] || ''
-            })
-            let blank = module.values.find(item => !item.text && !Object.keys(item.subValues || {}).some(k => item.subValues[k]))
-            if (blank) {
-              Object.assign(blank, target)
-              target = blank
-            } else {
-              module.values.push(target)
-            }
-          }
-          // 仅写入用户在识别结果页为规格值添加的图片，识别原图不再作为规格/商品图片
-          if (module.enableImage && dim.image) {
-            this.$set(target, 'image', dim.image)
-          }
-          let vIndex = module.values.indexOf(target)
-          if (vIndex >= 0) {
-            let rawSubValues = dim.rawSubValues || {}
-            let hasChildRaw = false
-            ;(module.childNames || []).forEach(name => {
-              let childRaw = (rawSubValues[name] || '').trim()
-              let childValue = (subValues[name] || '').trim()
-              if (childRaw && childValue) {
-                hasChildRaw = true
-                this.$set(this.specOcrRawMap, mIndex + '_' + vIndex + '_child_' + name, childRaw)
-              }
-            })
-            if (!hasChildRaw && (dim.rawValue || dim.rawText)) {
-              // Learn the extracted field value, not the whole image OCR transcript.
-              this.$set(this.specOcrRawMap, mIndex + '_' + vIndex, dim.rawValue || dim.rawText)
-            }
-          }
-        })
+        // 2. 规格值：以识别结果页当前编辑内容为准同步到规格模块（支持一个维度多个规格值）
+        //    同值不重复，并记录识别原文供保存后学习；识别结果页修改时已实时同步，这里再兜底一次
+        this.syncAggregateSpecsToModules()
         this.onSpecChange()
         // 3. 规格值生成 SKU 行后，把单图识别到的条码、图片与价格回填到第一行
         return new Promise(resolve => {
@@ -3422,7 +3494,121 @@
           })
         })
       },
-      /** 底栏「商品保存」：把识别结果写入规格并生成 SKU，校验必填项后打开价格设置 */
+      /** 识别结果页规格值 → 规格模块：一个维度支持多个规格值，实时生成 SKU 与价格行 */
+      syncAggregateSpecsToModules() {
+        let result = this.specAggregateResult
+        if (!result) return false
+        let mapped = false
+        ;(result.dimensions || []).forEach(dim => {
+          let module = this.findSpecModuleByKey(dim.specKey)
+          if (!module) {
+            this.showAggSaveHint('规格「' + (dim.specName || dim.name || '') + '」已不存在，未回填', true)
+            return
+          }
+          let mIndex = this.specModules.indexOf(module)
+          let names = (module.childNames || []).slice()
+          let oldValues = (module.values || []).slice()
+          let nextValues = []
+          let pushValue = (source, rawValue, rawSubValues) => {
+            if (!source) return
+            let subValues = {}
+            names.forEach(name => {
+              subValues[name] = String((source.subValues && source.subValues[name]) || '').trim()
+            })
+            let allSub = names.every(name => subValues[name])
+            // 子规格未补全时先不进入 SKU，避免生成带空段的组合
+            if (names.length && !allSub) return
+            let text = names.length ? names.map(name => subValues[name]).join('/') : String(source.value || '').trim()
+            if (!names.length && !text) return
+            let candidate = { value: text, subValues: subValues }
+            if (nextValues.some(item => this.isSameSpecValue(module, item, candidate))) return
+            let matched = oldValues.find(item => this.isSameSpecValue(module, item, candidate))
+            let value = {
+              text: text,
+              // 仅使用识别结果页为规格值添加的图片，识别原图不作为规格/商品图片
+              image: source.image || (matched && matched.image) || '',
+              subValues: subValues
+            }
+            if (matched) {
+              if (matched.valueCode) value.valueCode = matched.valueCode
+              if (matched.label) value.label = matched.label
+              if (matched.lockedTitle) value.lockedTitle = matched.lockedTitle
+            }
+            nextValues.push(value)
+            // 记录识别原文，保存后用于纠错学习
+            let vIndex = nextValues.length - 1
+            let rawSubMap = rawSubValues || {}
+            let hasChildRaw = false
+            names.forEach(name => {
+              let childRaw = String(rawSubMap[name] || '').trim()
+              if (childRaw && subValues[name]) {
+                hasChildRaw = true
+                this.$set(this.specOcrRawMap, mIndex + '_' + vIndex + '_child_' + name, childRaw)
+              }
+            })
+            let raw = String(rawValue || '').trim()
+            if (!hasChildRaw && raw) {
+              this.$set(this.specOcrRawMap, mIndex + '_' + vIndex, raw)
+            }
+          }
+          pushValue(dim, dim.rawValue || dim.rawText, dim.rawSubValues)
+          ;(dim.extraValues || []).forEach(extra => pushValue(extra, '', null))
+          let blankSubs = {}
+          names.forEach(name => { blankSubs[name] = '' })
+          module.values = nextValues.length ? nextValues : [{ text: '', image: '', subValues: blankSubs }]
+          mapped = true
+        })
+        return mapped
+      },
+      /** 识别结果页：为某个规格维度追加一行规格值，只影响当前维度 */
+      addAggDimValue(dim) {
+        if (!dim) return
+        if (!Array.isArray(dim.extraValues)) this.$set(dim, 'extraValues', [])
+        if (dim.extraValues.length >= 49) {
+          this.$message.warning('单个规格最多50个值')
+          return
+        }
+        let subValues = {}
+        ;(dim.childNames || []).forEach(name => { subValues[name] = '' })
+        dim.extraValues.push({ value: '', subValues: subValues, image: '' })
+      },
+      removeAggDimValue(dim, index) {
+        if (!dim || !Array.isArray(dim.extraValues)) return
+        dim.extraValues.splice(index, 1)
+        this.syncAggregateSpecsToModules()
+      },
+      /** 识别结果页追加的规格值输入变化：实时同步到 SKU 与价格行 */
+      onAggDimValueChanged(dim) {
+        if (!dim) return
+        this.syncAggregateSpecsToModules()
+      },
+      /** SKU 行重建后，按组合文本恢复价格卡片的选中状态 */
+      remapSheetSelection() {
+        if (!this.sheetActiveRows || !this.sheetActiveRows.length) return
+        let keys = this.sheetActiveRows.map(row => row && row.sku).filter(key => !!key)
+        if (!keys.length) return
+        let rows = this.meTable.dataSource || []
+        this.sheetActiveRows = rows.filter(row => keys.indexOf(row.sku) !== -1)
+      },
+      openAggImagePreview() {
+        let result = this.specAggregateResult
+        if (!result || !result.imagePath) return
+        this.aggImagePreviewVisible = true
+      },
+      closeAggImagePreview() {
+        this.aggImagePreviewVisible = false
+      },
+      /** 保存时价格未填全：选中第一个未填 SKU 并滚动到价格区 */
+      focusMergedPriceRow(row) {
+        if (row) this.sheetActiveRows = [row]
+        this.$nextTick(() => {
+          let el = document.querySelector('.agg-price-sheet')
+          if (el && typeof el.scrollIntoView === 'function') {
+            el.scrollIntoView({ block: 'start', behavior: 'smooth' })
+          }
+        })
+      },
+      /** 底栏「保存」：把识别结果写入规格并生成 SKU，校验必填项与价格后直接保存商品 */
       saveSpecAggregate() {
         if (this.confirmLoading || this.aggSaving) return
         // 类别兜底：AI 添加页已选类别，这里确保表单字段有值，避免误报「类别未设置」
@@ -3455,9 +3641,17 @@
             }
             this.aggFieldErrors = {}
             this.showAggSaveHint('', false)
-            this.loadAllCategorySpecSuggestions()
-            this.initSheetSkuSelection()
-            this.priceSheetVisible = true
+            // 合并页：进货价、零售价为必填，未填全时定位到价格区，不进入保存
+            let rows = this.meTable.dataSource || []
+            let missing = rows.filter(row => !this.isSheetPriceFilled(row))
+            if (missing.length) {
+              this.focusMergedPriceRow(missing[0])
+              this.showAggSaveHint('进货价、零售价为必填：还有 ' + missing.length + ' 个 SKU 未填写', true)
+              return
+            }
+            this.openingStockAfterSave = true
+            this.aggExitAfterSave = false
+            this.$nextTick(() => this.persistSpecAggregate())
           })
         })
       },
@@ -3939,6 +4133,8 @@
             return
           }
           this.$set(dim, 'image', res.data)
+          // 规格值图片同步到 SKU 行图片
+          this.syncAggregateSpecsToModules()
           this.$message.success('图片已添加')
         }).catch(() => {
           this.$message.error('图片上传失败，请重试')
@@ -4124,6 +4320,8 @@
         // 使用 $nextTick 确保 columns 更新导致的重新渲染完成后再生成 SKU
         this.$nextTick(() => {
           this.autoSkuList()
+          // 合并页：SKU 行重建后按组合文本恢复价格卡片的选中状态
+          if (this.specAggregateVisible) this.remapSheetSelection()
         })
       },
       // 规格名已移除，不再按属性字典拉取常用値建议
@@ -6002,9 +6200,9 @@
   background: #fff;
   border-radius: 12px;
 }
-/* 收紧内容区与卡片之间的纵向间距 */
+/* 收紧内容区与卡片之间的纵向间距；底部留出悬浮保存按钮的高度 */
 .mm-sheet-modal.agg-sheet-modal .ant-modal-body {
-  padding: 8px 8px 0;
+  padding: 8px 8px 84px;
 }
 /* 禁止弹层外层滚动：iOS 聚焦输入框时不会把顶栏/底栏滚出可视区 */
 .mm-sheet-modal.agg-sheet-modal {
@@ -6034,6 +6232,13 @@
 }
 .agg-footer-hint.is-error {
   color: #f5222d;
+}
+/* 手机端底栏悬浮：提示文字用浅色胶囊保证在内容之上可读 */
+.mm-sheet-modal .agg-footer-hint {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.92);
 }
 .agg-footer {
   display: flex;
@@ -6477,6 +6682,11 @@
   border-color: #ffa39e;
   background: #fff1f0;
 }
+/* 合并页：价格已填的卡片标记为绿色 */
+.sheet-combo-row.is-done {
+  border-color: #b7e0c0;
+  background: #f6fcf7;
+}
 .sheet-combo-row.is-on {
   border-color: #37c871;
   background: #f2fdf7;
@@ -6512,9 +6722,9 @@
     background: #f2f4f7;
   }
 }
-/* 手机端：内容区页边距（浅灰底露出卡片） */
+/* 手机端：内容区页边距（浅灰底露出卡片）；底部留出悬浮保存按钮的高度 */
 .mm-sheet-modal.price-sheet-modal .ant-modal-body {
-  padding: 12px 12px 0;
+  padding: 12px 12px 84px;
 }
 /* 识别结果页：规格值图片选择输入（隐藏） */
 .agg-spec-image-input {
@@ -6556,5 +6766,170 @@
     cursor: pointer;
     z-index: 2;
   }
+}
+/* ===== 识别结果与价格合并页 ===== */
+/* 识别到的文字：左侧原图缩略图（左下角），右侧文字标签自动换行填充 */
+.agg-ocr-body {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.agg-ocr-body .agg-ocr-list {
+  flex: 1;
+  min-width: 0;
+}
+.agg-ocr-thumb {
+  position: relative;
+  flex: none;
+  /* 左下角方形预览：边长 = 两行文字标签的高度（28×2 + 6 = 62px） */
+  width: 62px;
+  height: 62px;
+  border: 1px solid #e3e6eb;
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.agg-ocr-thumb:active {
+  opacity: 0.85;
+}
+.agg-ocr-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.agg-ocr-thumb-zoom {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 10px;
+}
+/* 规格值列表下方：添加规格值虚线按钮 */
+.agg-spec-add-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  height: 32px;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 1px dashed #9cc7ff;
+  border-radius: 9px;
+  background: #f7fbff;
+  color: #1890ff;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.agg-spec-add-btn:active {
+  background: #eef6ff;
+}
+/* 合并页价格卡片：与上方规格卡片留出间距，四周圆角 */
+.agg-price-sheet {
+  margin-top: 8px;
+}
+.mm-sheet-modal.agg-sheet-modal .agg-sheet-card.agg-price-sheet {
+  border-radius: 16px;
+}
+.agg-price-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #8a9099;
+}
+.agg-price-selected {
+  font-size: 12px;
+  font-weight: 400;
+  color: #98a0aa;
+}
+/* 合并页价格进度：左进度条 + 右批量设置（无卡片背景、无提示文本） */
+.agg-price-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0 4px;
+}
+.agg-price-progress-main {
+  flex: 1;
+  min-width: 0;
+}
+.agg-price-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.agg-price-progress-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: #4a5160;
+}
+.agg-price-progress-num {
+  font-size: 12px;
+  color: #8a9099;
+}
+.agg-price-progress-num b {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1890ff;
+}
+.agg-price-progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: #eef0f3;
+  overflow: hidden;
+}
+.agg-price-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4dabff, #1890ff);
+  transition: width 0.25s ease;
+}
+.agg-price-batch-btn {
+  flex: none;
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid #1890ff;
+  border-radius: 8px;
+  background: #fff;
+  color: #1890ff;
+  font-size: 13px;
+  font-weight: 500;
+}
+/* 识别原图大图预览：全屏遮罩，点任意位置关闭 */
+.agg-image-lightbox {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1400;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(0, 0, 0, 0.9);
+}
+.agg-image-lightbox-img {
+  max-width: 86vw;
+  max-height: 76vh;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.5);
+}
+.agg-image-lightbox-hint {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.65);
 }
 </style>

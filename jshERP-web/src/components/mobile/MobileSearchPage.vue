@@ -143,8 +143,8 @@ export default {
   bottom: 0;
   display: flex;
   flex-direction: column;
-  /* 页面底色纯白（商品卡片已无底色，靠间距分隔） */
-  background: #fff;
+  /* 标准手机页面灰底（#f5f5f5）：内容卡片白底，布局留白处露出灰底形成层次 */
+  background: #f5f5f5;
   overflow: hidden;
   z-index: 10;
 }

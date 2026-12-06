@@ -1,51 +1,45 @@
 <template>
-  <div ref="page" class="addr-page">
-    <div class="addr-body">
-      <!-- 标准联系人信息提取面板：识别框 + 信息卡片（字段行随业务增减） -->
-      <div ref="scrollBlankFirst">
-        <contact-recognize-panel
-          ref="panel"
-          :form="form"
-          :fields="fields"
-          title="识别结果"
-          copyable
-          account-field="account"
-          :platform-options="platformOptions"
-          :z-index="2000"
-          @filled="onRecognized"
-          @input.native="syncPageHeight"
-          @clear="onPanelClear">
-          <!-- 商品：仅首行显示标题；末行为「点击添加商品」触发行，已添加商品行可删除 -->
-          <div class="addr-row addr-goods-row" :class="{ 'is-first': idx === 0, 'is-trigger': !g.name }"
-               v-for="(g, idx) in goodsRows" :key="'goods-' + idx" :ref="'goodsRow' + idx">
-            <span class="addr-row__label">{{ idx === 0 ? '商品' : '' }}</span>
-            <div class="addr-goods-box" @click="openGoodsPicker(idx)">
-              <span v-if="g.name" class="addr-goods-text">{{ g.name }}<template v-if="g.spec"> · {{ g.spec }}</template></span>
-              <span v-else class="addr-goods-placeholder">点击添加商品</span>
-            </div>
-            <!-- 数量：按数量分页打印时每件一张，默认 1 -->
-            <div v-if="g.name" class="addr-goods-qty" @click.stop>
-              <a-icon
-                class="addr-goods-qty-btn"
-                :class="{ disabled: (g.qty || 1) <= 1 }"
-                type="minus"
-                @click.stop="changeGoodsQty(idx, -1)" />
-              <span class="addr-goods-qty-num">×{{ g.qty || 1 }}</span>
-              <a-icon class="addr-goods-qty-btn" type="plus" @click.stop="changeGoodsQty(idx, 1)" />
-            </div>
-            <a-icon v-if="g.name" class="addr-goods-del" type="delete" @click.stop="removeGoodsRow(idx)" />
+  <div class="addr-root">
+    <!-- 标准个人信息添加页：同一模板 + 地址发货字段配置 -->
+    <person-info-form-page
+      ref="infoPage"
+      mode="page"
+      title="地址发货"
+      card-title="识别结果"
+      :fields="fields"
+      :record="initialForm"
+      :actions="printActions"
+      copyable
+      :show-ocr="true"
+      reset-on-clear
+      :platform-options="platformOptions"
+      :z-index="2000"
+      @action="onInfoAction"
+      @filled="onInfoFilled"
+      @clear="onInfoClear">
+      <!-- 商品：仅首行显示标题；末行为「点击添加商品」触发行，已添加商品行可删除 -->
+      <template #extra-rows>
+        <div class="addr-row addr-goods-row" :class="{ 'is-first': idx === 0, 'is-trigger': !g.name }"
+             v-for="(g, idx) in goodsRows" :key="'goods-' + idx">
+          <span class="addr-row__label">{{ idx === 0 ? '商品' : '' }}</span>
+          <div class="addr-goods-box" @click="openGoodsPicker(idx)">
+            <span v-if="g.name" class="addr-goods-text">{{ g.name }}<template v-if="g.spec"> · {{ g.spec }}</template></span>
+            <span v-else class="addr-goods-placeholder">点击添加商品</span>
           </div>
-        </contact-recognize-panel>
-      </div>
-      <div ref="scrollBlankLast" class="addr-last-marker"></div>
-
-      <div ref="scrollBlankSpacer" class="addr-bottom-space"></div>
-    </div>
-
-    <!-- 打印按钮：与内容区同级，避免被内容滚动容器裁剪 -->
-    <div ref="scrollBlankBottomBar" class="addr-actions">
-      <a-button type="primary" block class="addr-print-btn" @click="printResult">打印</a-button>
-    </div>
+          <!-- 数量：按数量分页打印时每件一张，默认 1 -->
+          <div v-if="g.name" class="addr-goods-qty" @click.stop>
+            <a-icon
+              class="addr-goods-qty-btn"
+              :class="{ disabled: (g.qty || 1) <= 1 }"
+              type="minus"
+              @click.stop="changeGoodsQty(idx, -1)" />
+            <span class="addr-goods-qty-num">×{{ g.qty || 1 }}</span>
+            <a-icon class="addr-goods-qty-btn" type="plus" @click.stop="changeGoodsQty(idx, 1)" />
+          </div>
+          <a-icon v-if="g.name" class="addr-goods-del" type="delete" @click.stop="removeGoodsRow(idx)" />
+        </div>
+      </template>
+    </person-info-form-page>
 
     <!-- 商品选择：新版整页弹层（左侧二级类目导航 + 点卡片加数量） -->
     <mobile-product-picker-v2
@@ -97,24 +91,24 @@
 
 <script>
 import { saveMemberFromAddress } from '@/api/api'
-import { scrollBlankMixin } from '@/utils/scrollBlank'
 import { LabelPrintModal } from '@/views/material/labelPrint'
 import { ADDRESS_PANEL_FIELDS, extractAddressValues } from '@/views/material/labelPrint/utils/addressFormFields'
 import { saveLabelEditSnapshot, LABEL_EDIT_SNAPSHOT_DEFAULTS } from '@/views/material/labelPrint/utils/labelEditSnapshot'
-import ContactRecognizePanel from '@/components/ocr/ContactRecognizePanel'
+import PersonInfoFormPage from '@/components/person/PersonInfoFormPage'
 import MobileProductPickerV2 from '@/components/mobile/MobileProductPickerV2'
 
 /**
- * 地址识别独立页面：使用标准联系人信息提取面板（ContactRecognizePanel），
- * 仅展示/编辑识别结果并支持地址打印，不回填任何业务表单。
+ * 地址发货（原地址打印）独立页面
+ * 页面样式统一由标准个人信息添加页承载，本页只保留地址发货业务：
+ * 商品选择、标签打印、打印后会员比对保存、分享到微信。
  */
 export default {
   name: 'AddressRecognize',
-  mixins: [scrollBlankMixin],
-  components: { LabelPrintModal, ContactRecognizePanel, MobileProductPickerV2 },
+  components: { LabelPrintModal, PersonInfoFormPage, MobileProductPickerV2 },
   data() {
     return {
-      form: {
+      // 标准页初始值（页面内部自行维护表单数据）
+      initialForm: {
         contacts: '',
         telephone: '',
         account: '',
@@ -124,7 +118,11 @@ export default {
       },
       // 平台下拉框内置选项
       platformOptions: ['微信', '抖音', '淘宝'],
-      fields: ADDRESS_PANEL_FIELDS.map(function(field) { return Object.assign({}, field) }),
+      fields: ADDRESS_PANEL_FIELDS.map(function(field) {
+        return Object.assign({}, field, field.field === 'account' ? { type: 'account' } : {})
+      }),
+      // 底部操作：地址发货只需打印
+      printActions: [{ key: 'print', text: '打印', primary: true }],
       // 商品行：每行一个已选商品
       goodsRows: [{ key: '', name: '', spec: '', spec1: '', spec2: '', spec3: '' }],
       goodsTargetIndex: 0,
@@ -144,35 +142,15 @@ export default {
   mounted() {
     // 打开地址页：询问是否填入剪贴板内容并自动识别
     this.askClipboardFill()
-    // 电脑端按可视区剩余高度撑满页面，保证底部打印按钮始终可见
-    this.fitPageHeight()
-    this._fitPageHandler = this.fitPageHeight.bind(this)
-    window.addEventListener('resize', this._fitPageHandler)
   },
   activated() {
     // keep-alive 缓存下再次进入页面也算打开地址页
     this.askClipboardFill()
-    this.fitPageHeight()
-  },
-  beforeDestroy() {
-    if (this._fitPageHandler) window.removeEventListener('resize', this._fitPageHandler)
   },
   methods: {
-    /**
-     * 电脑端页面高度：页签下剩余可视高度
-     * 内容区（.addr-body）内部滚动，打印栏留在页面底部，输入信息后也无需滚动即可看到打印按钮；
-     * 手机端由固定底栏方案处理，不写入高度
-     */
-    fitPageHeight() {
-      var page = this.$refs.page
-      if (!page) return
-      if (window.innerWidth <= 768) {
-        page.style.height = ''
-        return
-      }
-      var top = page.getBoundingClientRect().top +
-        (window.pageYOffset || document.documentElement.scrollTop || 0)
-      page.style.height = Math.max(320, window.innerHeight - top) + 'px'
+    /** 标准页内部识别面板实例（剪贴板读取、分享复制等业务能力） */
+    getPanel() {
+      return this.$refs.infoPage ? this.$refs.infoPage.getPanel() : null
     },
     /**
      * 打开地址页：询问是否将剪贴板内容填入文本框并自动识别
@@ -185,7 +163,7 @@ export default {
       // 「粘贴识别」按钮承担——按钮点击即用户手势，可直接读取剪贴板，无需询问层。
       if (window.innerWidth <= 768) return
       if (this._clipboardAsking) return
-      var panel = this.$refs.panel
+      var panel = this.getPanel()
       if (!panel) return
       // 文本框已有内容时不打扰
       if (String(panel.pasteText || '').trim()) return
@@ -244,20 +222,23 @@ export default {
         onCancel() { done() }
       })
     },
-    /** 识别完成：内容高度可能变化，重算页面高度 */
-    onRecognized() {
-      this.syncPageHeight()
+    /** 识别完成：内容高度变化，重算标准页底部留白 */
+    onInfoFilled() {
+      this.refreshInfoHeight()
     },
-    /** 清除识别结果：重置输入与商品行 */
-    onPanelClear() {
-      this.form.contacts = ''
-      this.form.telephone = ''
-      this.form.account = ''
-      this.form.platform = '抖音'
-      this.form.remark = ''
-      this.form.address = ''
+    /** 清除识别结果：标准页已重置字段，这里只重置商品行 */
+    onInfoClear() {
       this.goodsRows = [{ key: '', name: '', spec: '', spec1: '', spec2: '', spec3: '' }]
-      this.syncPageHeight()
+      this.refreshInfoHeight()
+    },
+    /** 标准页底部操作：打印 */
+    onInfoAction(payload) {
+      if (payload.key === 'print') {
+        this.printResult(payload.values)
+      }
+    },
+    refreshInfoHeight() {
+      if (this.$refs.infoPage) this.$refs.infoPage.refreshHeight()
     },
     // ===== 商品选择 =====
     goodsValue() {
@@ -310,80 +291,8 @@ export default {
     removeGoodsRow(index) {
       this.goodsRows.splice(index, 1)
       this.ensureGoodsTailRow()
-      // 删除行：重算页面高度
-      this.syncPageHeight()
-    },
-    /**
-     * 页面高度同步统一入口
-     * 触发场景：商品行新增/删除、商品名折行、编辑框输入换行加高、识别结果回填
-     * 1. 防抖合并连续输入，避免每敲一个字都重算导致页面抖动
-     * 2. 等 DOM 与 autosize 完成后再重新计算底部留白（scrollBlank 规范）
-     * 3. 传入行索引时，把该行滚动到可视区，底边与底栏留白为约定间距 targetGap
-     */
-    syncPageHeight(keepVisibleIndex) {
-      var self = this
-      if (typeof keepVisibleIndex === 'number') {
-        this._syncTargetIndex = keepVisibleIndex
-      }
-      if (this._syncPageTimer) clearTimeout(this._syncPageTimer)
-      this._syncPageTimer = setTimeout(function () {
-        self._syncPageTimer = null
-        self.$nextTick(function () {
-          self.refreshScrollBlank()
-          var index = self._syncTargetIndex
-          self._syncTargetIndex = null
-          if (typeof index === 'number') {
-            self.scrollGoodsRowIntoView(index)
-          }
-        })
-      }, 60)
-    },
-    scrollGoodsRowIntoView(index) {
-      // v-for 内的 ref 在 Vue 2 中注册为数组，需取第一个元素
-      var refs = this.$refs['goodsRow' + index]
-      var row = Array.isArray(refs) ? refs[0] : refs
-      if (!row || typeof row.getBoundingClientRect !== 'function') return
-      var bar = this.$refs.scrollBlankBottomBar
-      var gap = (this.scrollBlankInfo && this.scrollBlankInfo.targetGap) || 12
-      var viewportBottom = window.innerHeight
-      var barTop = bar ? bar.getBoundingClientRect().top : viewportBottom
-      var visibleBottom = Math.min(barTop, viewportBottom) - gap
-      var overflow = row.getBoundingClientRect().bottom - visibleBottom
-      // 已完整可见则不滚动
-      if (overflow <= 1) return
-      // 页面可能由 window 滚动，也可能由内部容器滚动，按实际滚动容器计算
-      var docScroller = document.scrollingElement || document.documentElement
-      var scroller = this.findScrollParent(row)
-      var isPage = !scroller || scroller === docScroller ||
-        scroller === document.documentElement || scroller === document.body
-      var maxScroll = isPage
-        ? Math.max(0, Math.max(document.documentElement.scrollHeight,
-          document.body ? document.body.scrollHeight : 0) - viewportBottom)
-        : Math.max(0, scroller.scrollHeight - scroller.clientHeight)
-      var current = isPage
-        ? (window.pageYOffset || docScroller.scrollTop || 0)
-        : scroller.scrollTop
-      var target = Math.min(current + overflow, maxScroll)
-      if (target - current <= 1) return
-      var source = isPage ? window : scroller
-      try {
-        source.scrollTo({ top: target, behavior: 'smooth' })
-      } catch (e) {
-        source.scrollTo(0, target)
-      }
-    },
-    /** 从元素向上查找真正可滚动的容器 */
-    findScrollParent(el) {
-      var node = el.parentNode
-      while (node && node.nodeType === 1) {
-        var style = window.getComputedStyle(node)
-        var oy = style.overflowY
-        if ((oy === 'auto' || oy === 'scroll') && node.scrollHeight > node.clientHeight + 1) {
-          return node
-        }
-        node = node.parentNode
-      }
-      return null
+      // 删除行：重算底部留白
+      this.refreshInfoHeight()
     },
     /** 打开标准商品选择弹层，记录当前要回填的商品行 */
     openGoodsPicker(index) {
@@ -424,14 +333,14 @@ export default {
       // 多选回填后自动补一行触发行
       this.ensureGoodsTailRow()
       this.goodsPickerVisible = false
-      this.syncPageHeight()
+      this.refreshInfoHeight()
     },
     // ===== 打印成功后生成会员信息 =====
     /** 打印成功回调：快照表单用于会员比对保存，并询问是否把地址分享到微信 */
     onPrintSuccess() {
       var that = this
       // 打印成功：先快照表单（分享与会员保存都用打印前的数据）
-      this.memberFormSnapshot = Object.assign({}, this.form)
+      this.memberFormSnapshot = this.$refs.infoPage ? this.$refs.infoPage.getValues() : {}
       // 弹出分享询问层；页面清空改为用户点「分享」后执行
       this.shareVisible = true
       var hasInfo = String(this.memberFormSnapshot.contacts || '').trim() || String(this.memberFormSnapshot.telephone || '').trim()
@@ -450,7 +359,7 @@ export default {
     },
     /** 分享到微信：复制地址 → 关闭分享层与打印层 → 清空页面数据 → 打开微信 */
     shareToWechat() {
-      var panel = this.$refs.panel
+      var panel = this.getPanel()
       var text = panel ? panel.buildCopyText() : ''
       if (!text) {
         this.shareVisible = false
@@ -483,7 +392,7 @@ export default {
     /** 保存会员：extra 用于确认弹层选择（decision=update/create + supplierId）；打印后页面已清空，取打印前快照 */
     saveMember(extra) {
       var that = this
-      var source = this.memberFormSnapshot || this.form
+      var source = this.memberFormSnapshot || {}
       var payload = Object.assign({
         contacts: source.contacts,
         telephone: source.telephone,
@@ -528,47 +437,33 @@ export default {
     formatMatchText(value) {
       return value ? String(value).replace(/\n/g, '、') : '-'
     },
-    printResult() {
-      // 表单数据统一由地址打印提取模块生成，快照统一由标签编辑快照模块写入
-      var values = extractAddressValues({
-        form: this.form,
+    printResult(values) {
+      // 表单数据由标准页回传，打印字段统一由地址打印提取模块生成
+      var formValues = values || (this.$refs.infoPage ? this.$refs.infoPage.getValues() : {})
+      var printValues = extractAddressValues({
+        form: formValues,
         goods: this.goodsValue(),
         goodsRows: this.goodsRowList(),
-        platform: this.form.platform
+        platform: formValues.platform
       })
       saveLabelEditSnapshot(Object.assign({}, LABEL_EDIT_SNAPSHOT_DEFAULTS, {
         // 快照身份：编辑页打印合并时按 type 隔离，避免带入其它单据数据
         type: 'address',
-        values: values,
+        values: printValues,
         // 商品明细行：标签编辑/打印按行数动态排版
-        rows: values.goodsRows
+        rows: printValues.goodsRows
       }))
       // 创建/编辑地址打印模板时带回本页输入值，不绑定会员数据源
-      this.$refs.labelPrintModal.openByType('address', { title: '地址打印', record: values })
+      this.$refs.labelPrintModal.openByType('address', { title: '地址打印', record: printValues })
     }
   }
 }
 </script>
 
 <style scoped>
-.addr-page {
+.addr-root {
   /* 卡片内边距（卡片留白规范）：商品行追加后的下方留白也取该值 */
   --addr-card-pad: 14px;
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-  background: #f4f6fb;
-}
-.addr-body {
-  flex: 1;
-  max-width: 860px;
-  width: 100%;
-  margin: 0 auto;
-  padding: 12px;
-}
-/* 页面高度计算锚点：位于标准面板底部 */
-.addr-last-marker {
-  height: 0;
 }
 .addr-row {
   display: flex;
@@ -582,9 +477,6 @@ export default {
   flex-shrink: 0;
   font-size: 15px;
   color: #595959;
-}
-.addr-actions {
-  margin-top: 16px;
 }
 /* ===== 商品行与商品选择弹层 ===== */
 .addr-goods-row {
@@ -654,14 +546,6 @@ export default {
   font-size: 12px;
   color: #333;
 }
-.addr-print-btn {
-  height: 46px;
-  font-size: 16px;
-  border-radius: 23px;
-  background: #1890ff;
-  border-color: #1890ff;
-  font-weight: 500;
-}
 /* ===== 会员比对确认弹层 ===== */
 .addr-match-tip {
   margin-bottom: 10px;
@@ -711,60 +595,5 @@ export default {
 }
 .addr-share-ok {
   margin-top: 8px;
-}
-@media (max-width: 768px) {
-  /* 顶栏 49px 已由全局布局占位；内容区自己滚动，
-     打印弹层、选择弹层等固定层都在内容区外部，不会被滚动容器裁剪 */
-  .addr-page {
-    height: calc(100vh - 49px);
-    height: calc(var(--scroll-blank-vh, 100vh) - 49px);
-    min-height: 0;
-    overflow: hidden;
-  }
-  .addr-body {
-    min-height: 0;
-    overflow-y: auto;
-    /* 底部预留固定打印栏高度 + 卡片下方留白（卡片自带 12px margin） */
-    padding-bottom: calc(70px + env(safe-area-inset-bottom));
-  }
-  /* 手机端由 addr-body 的底部内边距承载留白，这里不再叠加 */
-  .addr-bottom-space {
-    height: 0;
-  }
-  /* 手机端：固定底部打印栏，样式与标签打印一致 */
-  .addr-actions {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    margin-top: 0;
-    padding: 12px 16px;
-    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
-    background: #fff;
-    border-top: 1px solid #eee;
-    z-index: 20;
-  }
-}
-@media (min-width: 769px) {
-  .addr-bottom-space {
-    height: calc(12px + env(safe-area-inset-bottom));
-  }
-  /* 电脑端：页面高度由脚本按「页签下剩余可视高度」写入，内容区内部滚动，
-     打印按钮固定在页面底部，输入信息后内容变长也无需滚动即可看到打印按钮 */
-  .addr-page {
-    min-height: 0;
-    overflow: hidden;
-  }
-  .addr-body {
-    min-height: 0;
-    overflow-y: auto;
-  }
-  /* 打印栏与内容区同宽居中，避免在电脑端拉满整屏 */
-  .addr-actions {
-    width: 100%;
-    max-width: 860px;
-    margin: 16px auto 0;
-    padding: 0 12px 12px;
-  }
 }
 </style>

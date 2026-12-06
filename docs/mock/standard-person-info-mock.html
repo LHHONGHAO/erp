@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>标准个人信息添加页 · 样式确认</title>
+<style>
+  :root {
+    --blue: #1890ff;
+    --blue-dark: #096dd9;
+    --page-bg: #eef1f6;
+    --app-bg: #f4f6fb;
+    --card-bg: #fff;
+    --line: #f0f0f0;
+    --label: #595959;
+    --text: #262626;
+    --placeholder: #bfbfbf;
+    --sub: #8c8c8c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--page-bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+  .page {
+    min-height: 100vh;
+    padding: 28px 20px 48px;
+  }
+  .page-head {
+    max-width: 1180px;
+    margin: 0 auto 22px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .page-head h1 {
+    margin: 0 0 6px;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: .2px;
+  }
+  .page-head p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--sub);
+  }
+  .switcher {
+    display: inline-flex;
+    padding: 4px;
+    gap: 2px;
+    background: #fff;
+    border: 1px solid #e3e8f0;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(31, 58, 147, .06);
+  }
+  .switcher button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    padding: 8px 16px;
+    border-radius: 9px;
+    font-size: 13px;
+    color: #4b5565;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+  }
+  .switcher button:hover { background: #f2f6fd; }
+  .switcher button.active {
+    background: var(--blue);
+    color: #fff;
+    font-weight: 500;
+  }
+  .layout {
+    max-width: 1180px;
+    margin: 0 auto;
+    display: flex;
+    gap: 36px;
+    align-items: flex-start;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  /* ==================== 手机外壳 ==================== */
+  .phone-wrap {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .phone {
+    width: 390px;
+    height: 790px;
+    background: var(--app-bg);
+    border-radius: 34px;
+    border: 8px solid #111827;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, .28);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+  .appbar {
+    flex: 0 0 49px;
+    height: 49px;
+    background: var(--blue);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+  }
+  .appbar .back {
+    width: 28px;
+    font-size: 20px;
+    line-height: 1;
+  }
+  .appbar-title {
+    flex: 1;
+    text-align: center;
+    font-size: 16px;
+    font-weight: 500;
+    letter-spacing: .3px;
+  }
+  .appbar .right {
+    width: 28px;
+    text-align: right;
+    font-size: 18px;
+  }
+  .content {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px;
+    background: var(--app-bg);
+  }
+  .content::-webkit-scrollbar { width: 0; }
+  .phone-caption {
+    margin: 0;
+    font-size: 12px;
+    color: #98a2b3;
+  }
+  /* ==================== 识别框 ==================== */
+  .ocr-card {
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .04);
+    margin-bottom: 12px;
+    overflow: hidden;
+  }
+  .ocr-card textarea {
+    display: block;
+    width: 100%;
+    height: 110px;
+    padding: 14px;
+    border: 0;
+    outline: none;
+    resize: none;
+    background: transparent;
+    font-family: inherit;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--text);
+  }
+  .ocr-card textarea::placeholder { color: var(--placeholder); }
+  .ocr-divider {
+    height: 1px;
+    margin: 0 14px;
+    background: #f0f0f0;
+  }
+  .ocr-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 0;
+    padding: 3px 5px;
+    border-top: 1px solid var(--line);
+  }
+  .ocr-btn {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 5px;
+    font-size: 11.5px;
+    color: #555c66;
+    cursor: pointer;
+    border-radius: 8px;
+    font-family: inherit;
+    white-space: nowrap;
+    flex: none;
+  }
+  .ocr-btn:active { background: #f5f7fa; }
+  .ocr-btn svg { width: 13px; height: 13px; flex: none; }
+  .ocr-btn.is-muted { color: #b3b9c4; }
+  .ocr-smart {
+    margin-left: auto;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    align-self: center;
+    padding: 5px 9px;
+    font-size: 11.5px;
+    line-height: 16px;
+    color: var(--blue);
+    background: #e6f4ff;
+    border: 1px solid #bae0ff;
+    border-radius: 14px;
+    cursor: pointer;
+    font-family: inherit;
+    white-space: nowrap;
+  }
+  /* ==================== 信息卡片 ==================== */
+  .info-card {
+    background: var(--card-bg);
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .04);
+    overflow: hidden;
+  }
+  .info-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 14px 8px;
+  }
+  .info-head > span {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .head-links { display: flex; align-items: center; gap: 8px; }
+  .head-link {
+    padding: 2px 10px;
+    font-size: 12px;
+    color: var(--blue);
+    background: #e6f4ff;
+    border: 1px solid #bae0ff;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    min-height: 52px;
+    padding: 6px 14px;
+    border-top: 1px solid var(--line);
+  }
+  .row.align-top { align-items: flex-start; padding-top: 12px; padding-bottom: 12px; }
+  .row-label {
+    width: 84px;
+    flex: none;
+    font-size: 15px;
+    color: var(--label);
+    line-height: 22px;
+  }
+  .row-label .req { color: #f5222d; margin-left: 2px; }
+  .row-input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    font-family: inherit;
+    font-size: 16px;
+    line-height: 22px;
+    color: var(--text);
+    padding: 0;
+  }
+  .row-input::placeholder { color: var(--placeholder); }
+  textarea.row-input {
+    resize: none;
+    min-height: 44px;
+    line-height: 24px;
+  }
+  .row-value {
+    flex: 1;
+    min-width: 0;
+    font-size: 16px;
+    line-height: 22px;
+    color: var(--text);
+    word-break: break-all;
+  }
+  .row-value.muted { color: var(--placeholder); }
+  .row-suffix {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    margin-left: 6px;
+    color: var(--blue);
+    background: #f0f7ff;
+    border: 1px solid #cfe4ff;
+    border-radius: 15px;
+    cursor: pointer;
+  }
+  .row-suffix svg { width: 15px; height: 15px; }
+  /* 账号 + 平台下拉 */
+  .platform-pill {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    margin-left: 8px;
+    font-size: 13px;
+    color: var(--blue);
+    background: #f0f7ff;
+    border: 1px solid #cfe4ff;
+    border-radius: 15px;
+  }
+  .platform-pill .caret {
+    width: 0;
+    height: 0;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 5px solid #1890ff;
+  }
+  /* 商品行 */
+  .goods-row { padding: 8px 14px; min-height: 52px; }
+  .goods-box {
+    flex: 1;
+    min-width: 0;
+    font-size: 16px;
+    line-height: 22px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .goods-box.filled { color: var(--text); }
+  .goods-box.empty { color: var(--placeholder); cursor: pointer; }
+  .goods-box .dot { color: #b0b6c0; margin: 0 4px; }
+  .goods-qty {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    margin-left: 6px;
+    border: 1px solid #d9d9d9;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .goods-qty button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    padding: 2px 6px;
+    font-size: 12px;
+    color: var(--blue);
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .goods-qty button.disabled { color: #d9d9d9; }
+  .goods-qty span {
+    min-width: 28px;
+    text-align: center;
+    font-size: 12px;
+    color: #333;
+  }
+  .goods-del {
+    flex: none;
+    display: inline-flex;
+    margin-left: 8px;
+    color: #ff4d4f;
+    cursor: pointer;
+  }
+  .goods-del svg { width: 18px; height: 18px; }
+  /* ==================== 底部操作栏 ==================== */
+  .actionbar {
+    flex: 0 0 auto;
+    display: flex;
+    gap: 10px;
+    padding: 10px 14px 14px;
+    background: #fff;
+    border-top: 1px solid #eef1f6;
+  }
+  .action-btn {
+    appearance: none;
+    flex: 1;
+    height: 46px;
+    border-radius: 23px;
+    border: 1px solid #e5e8ee;
+    background: #fff;
+    color: #595f6b;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .action-btn.primary {
+    border-color: var(--blue);
+    background: var(--blue);
+    color: #fff;
+  }
+  .action-btn.primary:active { background: var(--blue-dark); }
+  .action-btn.single { flex: 1; }
+  /* ==================== 右侧说明 ==================== */
+  .spec {
+    flex: 1 1 380px;
+    max-width: 560px;
+    min-width: 320px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .spec-card {
+    background: #fff;
+    border: 1px solid #e7ecf4;
+    border-radius: 14px;
+    padding: 18px 20px;
+    box-shadow: 0 2px 10px rgba(31, 58, 147, .04);
+  }
+  .spec-card h2 {
+    margin: 0 0 12px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #1f2937;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .spec-card h2::before {
+    content: "";
+    width: 4px;
+    height: 14px;
+    border-radius: 2px;
+    background: var(--blue);
+  }
+  .spec-card p { margin: 0; font-size: 13px; line-height: 21px; color: #5b6472; }
+  .spec-card ul { margin: 0; padding-left: 18px; }
+  .spec-card li { font-size: 13px; line-height: 22px; color: #5b6472; }
+  .spec-card li b { color: #1f2937; font-weight: 600; }
+  .field-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  .field-table th, .field-table td {
+    text-align: left;
+    padding: 8px 8px;
+    border-bottom: 1px solid #eef1f6;
+    vertical-align: top;
+    line-height: 19px;
+  }
+  .field-table th {
+    color: #8a93a3;
+    font-weight: 500;
+    background: #f8fafc;
+  }
+  .field-table td { color: #4b5565; }
+  .field-table th:last-child, .field-table td:last-child {
+    width: 58px;
+    white-space: nowrap;
+    text-align: center;
+  }
+  .field-table td:first-child { white-space: nowrap; color: #1f2937; font-weight: 500; }
+  .chip {
+    display: inline-block;
+    padding: 1px 7px;
+    margin: 1px 0;
+    font-size: 11.5px;
+    color: #445066;
+    background: #f2f5fa;
+    border-radius: 6px;
+  }
+  .api {
+    margin: 0;
+    padding: 12px 14px;
+    background: #0f172a;
+    color: #cbd5e1;
+    border-radius: 10px;
+    font-family: Consolas, Monaco, "Courier New", monospace;
+    font-size: 12px;
+    line-height: 20px;
+    overflow-x: auto;
+    white-space: pre;
+  }
+  .api .k { color: #7dd3fc; }
+  .api .s { color: #86efac; }
+  .open-list { margin: 0; padding-left: 18px; }
+  .open-list li { font-size: 13px; line-height: 23px; color: #5b6472; }
+  .open-list b { color: #1f2937; }
+  @media (max-width: 900px) {
+    .layout { flex-direction: column; align-items: center; }
+    .spec { width: 100%; max-width: 640px; }
+  }
+  @media (max-width: 430px) {
+    .page { padding: 16px 10px 32px; }
+    .phone { width: 100%; max-width: 390px; height: 74vh; min-height: 560px; border-width: 6px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>标准个人信息添加页</h1>
+      <p>由「地址打印」页抽离：统一识别区 + 信息卡片 + 底部操作栏，字段按业务配置</p>
+    </div>
+    <div class="switcher" role="tablist">
+      <button type="button" data-view="member" class="active">会员信息</button>
+      <button type="button" data-view="vendor">供货商信息</button>
+      <button type="button" data-view="address">地址发货</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="phone-wrap">
+      <div class="phone">
+        <header class="appbar">
+          <span class="back">&#8592;</span>
+          <span class="appbar-title" id="appTitle">会员信息</span>
+          <span class="right"></span>
+        </header>
+        <div class="content" id="content"></div>
+        <footer class="actionbar" id="actionbar"></footer>
+      </div>
+      <p class="phone-caption">390 × 790 · 手机端标准页；电脑端沿用同一结构并限宽居中</p>
+    </section>
+
+    <aside class="spec">
+      <div class="spec-card">
+        <h2>统一模板结构</h2>
+        <ul>
+          <li><b>识别区（可开关）</b>：粘贴、拍照、图片、清除、智能识别；识别结果只回填当前业务配置的字段。</li>
+          <li><b>信息卡片</b>：标题可配；字段行由配置渲染，统一 84px 标签 + 无边框输入 + 52px 行高。</li>
+          <li><b>底部操作栏</b>：按钮由业务配置；表单类为「取消 + 保存」，地址发货为「打印」。</li>
+        </ul>
+      </div>
+
+      <div class="spec-card">
+        <h2>三种业务字段差异</h2>
+        <table class="field-table">
+          <thead>
+            <tr><th>业务</th><th>字段</th><th>主操作</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>会员信息</td>
+              <td>
+                <span class="chip">会员卡号</span><span class="chip">联系人</span><span class="chip">电话</span>
+                <span class="chip">电子邮箱</span><span class="chip">微信账户</span><span class="chip">抖音账户</span>
+                <span class="chip">支付宝账户</span><span class="chip">其它账户</span><span class="chip">备注</span>
+                <span class="chip">联系地址</span>
+              </td>
+              <td>保存</td>
+            </tr>
+            <tr>
+              <td>供货商信息</td>
+              <td>
+                <span class="chip">名称</span><span class="chip">联系人</span><span class="chip">手机号码</span>
+                <span class="chip">联系电话</span><span class="chip">电子邮箱</span><span class="chip">传真</span>
+                <span class="chip">期初应付</span><span class="chip">期末应付</span><span class="chip">纳税人识别号</span>
+                <span class="chip">税率</span><span class="chip">开户行</span><span class="chip">账号</span>
+                <span class="chip">地址</span><span class="chip">排序</span><span class="chip">备注</span>
+              </td>
+              <td>保存</td>
+            </tr>
+            <tr>
+              <td>地址发货</td>
+              <td>
+                <span class="chip">联系人</span><span class="chip">电话</span><span class="chip">账号 + 平台</span>
+                <span class="chip">备注</span><span class="chip">地址</span><span class="chip">商品（多行）</span>
+              </td>
+              <td>打印</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="spec-card">
+        <h2>抽离方案（不改现有外观）</h2>
+        <p style="margin-bottom:10px">新增 <b>PersonInfoFormPage</b>，内部复用 ContactRecognizePanel / MobileModalPage；地址打印、会员、供货商只传配置，不再各写一套页面。</p>
+        <pre class="api"><span class="k">props</span>:
+  visible, title, variant          <span class="s">// member | vendor | address</span>
+  record                           <span class="s">// 编辑数据</span>
+  fields: [{                       <span class="s">// 字段配置</span>
+    key, label, type,              <span class="s">// input | textarea | readonly | account | goods</span>
+    required, multiple, placeholder,
+    platformOptions, suffix        <span class="s">// 如联系人右侧地址簿</span>
+  }]
+  cardTitle, showOcr, copyable, showStatus
+  actions: [{ key, text, type }]   <span class="s">// 保存 / 打印 / 取消</span>
+<span class="k">events</span>: ok(formData), close, print(values), ocr-filled
+<span class="k">slots</span>: field-&lt;key&gt;, extra-rows, actions</pre>
+      </div>
+
+      <div class="spec-card">
+        <h2>请确认</h2>
+        <ol class="open-list">
+          <li>会员 / 供货商是否也保留顶部<b>识别区</b>（当前样式默认保留，可配置隐藏）。</li>
+          <li>会员「电话 / 联系地址」是否保持<b>多行可增删</b>（当前样式为多行）。</li>
+          <li>账号行的「平台下拉」是否<b>仅用于地址发货</b>；会员仍按微信 / 抖音 / 支付宝 / 其它四个账户字段。</li>
+          <li>底部按钮：会员、供货商为<b>取消 + 保存</b>，地址发货为<b>整宽打印</b>。</li>
+        </ol>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(function () {
+  var ICONS = {
+    paste: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="7" y="4" width="10" height="16" rx="2"/><path d="M9 4.5V3h6v1.5"/><path d="M9.5 9h5M9.5 12.5h5M9.5 16h3"/></svg>',
+    camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.2"/></svg>',
+    image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M4 16l4.5-4 3.5 3 2.5-2 5.5 5"/></svg>',
+    clear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    smart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M18 16l.8 2.2L21 19l-2.2.8L18 22l-.8-2.2L15 19l2.2-.8z"/></svg>',
+    book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 5.5A2.5 2.5 0 017.5 3H19v16H7.5A2.5 2.5 0 005 21.5z"/><path d="M5 5.5v16"/><path d="M9 7h6"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 7h14M9 7V4.8h6V7M7 7l.8 12h8.4L17 7"/><path d="M10 10.5v6M14 10.5v6"/></svg>'
+  }
+
+  var VIEWS = {
+    member: {
+      title: '会员信息',
+      cardTitle: '基本信息',
+      showOcr: true,
+      ocrPlaceholder: '粘贴名片、快递单等文本内容，或拍照 / 选择图片自动识别',
+      headLinks: [],
+      rows: [
+        { label: '会员卡号', type: 'readonly', value: 'HY20261206001' },
+        { label: '联系人', type: 'input', placeholder: '请输入联系人', suffix: 'book' },
+        { label: '电话', type: 'textarea', placeholder: '请输入电话，可添加多个' },
+        { label: '电子邮箱', type: 'input', placeholder: '请输入电子邮箱' },
+        { label: '微信账户', type: 'input', placeholder: '请输入微信账户' },
+        { label: '抖音账户', type: 'input', placeholder: '请输入抖音账户' },
+        { label: '支付宝账户', type: 'input', placeholder: '请输入支付宝账户' },
+        { label: '其它账户', type: 'input', placeholder: '请输入其它账户' },
+        { label: '备注', type: 'textarea', placeholder: '请输入备注' },
+        { label: '联系地址', type: 'textarea', placeholder: '请输入联系地址，可添加多个' }
+      ],
+      actions: [
+        { key: 'cancel', text: '取消' },
+        { key: 'save', text: '保存', primary: true }
+      ]
+    },
+    vendor: {
+      title: '供货商信息',
+      cardTitle: '基本信息',
+      showOcr: true,
+      ocrPlaceholder: '粘贴名片、营业执照等文本内容，或拍照 / 选择图片自动识别',
+      headLinks: [],
+      rows: [
+        { label: '名称', type: 'input', placeholder: '请输入名称', required: true },
+        { label: '联系人', type: 'input', placeholder: '请输入联系人', suffix: 'book' },
+        { label: '手机号码', type: 'input', placeholder: '请输入手机号码' },
+        { label: '联系电话', type: 'input', placeholder: '请输入联系电话' },
+        { label: '电子邮箱', type: 'input', placeholder: '请输入电子邮箱' },
+        { label: '传真', type: 'input', placeholder: '请输入传真' },
+        { label: '期初应付', type: 'input', placeholder: '请输入期初应付' },
+        { label: '期末应付', type: 'readonly', value: '自动计算', muted: true },
+        { label: '纳税人识别号', type: 'input', placeholder: '请输入纳税人识别号' },
+        { label: '税率(%)', type: 'input', placeholder: '请输入税率' },
+        { label: '开户行', type: 'input', placeholder: '请输入开户行' },
+        { label: '账号', type: 'input', placeholder: '请输入账号' },
+        { label: '地址', type: 'textarea', placeholder: '请输入地址' },
+        { label: '排序', type: 'input', placeholder: '请输入排序' },
+        { label: '备注', type: 'textarea', placeholder: '请输入备注' }
+      ],
+      actions: [
+        { key: 'cancel', text: '取消' },
+        { key: 'save', text: '保存', primary: true }
+      ]
+    },
+    address: {
+      title: '地址发货',
+      cardTitle: '识别结果',
+      showOcr: true,
+      ocrPlaceholder: '粘贴名片、快递单等文本内容，或拍照 / 选择图片自动识别',
+      headLinks: [{ text: '微信' }, { text: '分享' }],
+      rows: [
+        { label: '联系人', type: 'input', placeholder: '请输入联系人', suffix: 'book' },
+        { label: '电话', type: 'textarea', placeholder: '请输入电话' },
+        { label: '账号', type: 'account', placeholder: '请输入账号', platform: '抖音' },
+        { label: '备注', type: 'input', placeholder: '请输入备注' },
+        { label: '地址', type: 'textarea', placeholder: '请输入地址' },
+        { label: '商品', type: 'goods', rows: [
+          { name: '贡棉抗菌床笠', spec: '180x200cm', qty: 1 },
+          { name: '', spec: '', qty: 1 }
+        ] }
+      ],
+      actions: [
+        { key: 'print', text: '打印', primary: true, single: true }
+      ]
+    }
+  }
+
+  function ocrHtml(view) {
+    if (!view.showOcr) return ''
+    return '' +
+      '<div class="ocr-card">' +
+        '<textarea readonly placeholder="' + view.ocrPlaceholder + '"></textarea>' +
+        '<div class="ocr-actions">' +
+          '<button type="button" class="ocr-btn">' + ICONS.paste + '<span>粘贴识别</span></button>' +
+          '<button type="button" class="ocr-btn">' + ICONS.camera + '<span>拍照识别</span></button>' +
+          '<button type="button" class="ocr-btn">' + ICONS.image + '<span>图片识别</span></button>' +
+          '<button type="button" class="ocr-btn is-muted">' + ICONS.clear + '<span>清除</span></button>' +
+          '<button type="button" class="ocr-smart">智能识别</button>' +
+        '</div>' +
+      '</div>'
+  }
+
+  function rowHtml(row) {
+    var label = '<span class="row-label">' + (row.label || '') + (row.required ? '<i class="req">*</i>' : '') + '</span>'
+    if (row.type === 'goods') {
+      var inner = ''
+      row.rows.forEach(function (g, idx) {
+        var isTrigger = !g.name
+        inner += '<div class="row goods-row">' +
+          '<span class="row-label">' + (idx === 0 ? (row.label || '商品') : '') + '</span>' +
+          '<div class="goods-box ' + (isTrigger ? 'empty' : 'filled') + '">' +
+            (isTrigger ? '点击添加商品' : (g.name + '<span class="dot">·</span>' + g.spec)) +
+          '</div>' +
+          (isTrigger ? '' :
+            '<span class="goods-qty">' +
+              '<button type="button" class="' + (g.qty <= 1 ? 'disabled' : '') + '">&minus;</button>' +
+              '<span>&times;' + g.qty + '</span>' +
+              '<button type="button">+</button>' +
+            '</span>' +
+            '<span class="goods-del">' + ICONS.trash + '</span>') +
+        '</div>'
+      })
+      return inner
+    }
+    if (row.type === 'readonly') {
+      return '<div class="row">' + label +
+        '<span class="row-value' + (row.muted ? ' muted' : '') + '">' + row.value + '</span></div>'
+    }
+    if (row.type === 'textarea') {
+      return '<div class="row align-top">' + label +
+        '<textarea class="row-input" rows="2" placeholder="' + row.placeholder + '"></textarea></div>'
+    }
+    if (row.type === 'account') {
+      return '<div class="row">' + label +
+        '<input class="row-input" placeholder="' + row.placeholder + '">' +
+        '<span class="platform-pill">' + row.platform + '<i class="caret"></i></span></div>'
+    }
+    return '<div class="row">' + label +
+      '<input class="row-input" placeholder="' + row.placeholder + '">' +
+      (row.suffix === 'book' ? '<span class="row-suffix" title="地址簿">' + ICONS.book + '</span>' : '') +
+      '</div>'
+  }
+
+  function cardHtml(view) {
+    var links = (view.headLinks || []).map(function (l) {
+      return '<span class="head-link">' + l.text + '</span>'
+    }).join('')
+    return '<div class="info-card">' +
+      '<div class="info-head"><span>' + view.cardTitle + '</span>' +
+        '<div class="head-links">' + links + '</div></div>' +
+      view.rows.map(rowHtml).join('') +
+      '</div>'
+  }
+
+  function actionHtml(view) {
+    return view.actions.map(function (a) {
+      var cls = 'action-btn' + (a.primary ? ' primary' : '') + (a.single ? ' single' : '')
+      return '<button type="button" class="' + cls + '">' + a.text + '</button>'
+    }).join('')
+  }
+
+  function render(key) {
+    var view = VIEWS[key]
+    document.getElementById('appTitle').textContent = view.title
+    document.getElementById('content').innerHTML = ocrHtml(view) + cardHtml(view)
+    document.getElementById('actionbar').innerHTML = actionHtml(view)
+    var buttons = document.querySelectorAll('.switcher button')
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].classList.toggle('active', buttons[i].getAttribute('data-view') === key)
+    }
+  }
+
+  var tabs = document.querySelectorAll('.switcher button')
+  for (var i = 0; i < tabs.length; i++) {
+    tabs[i].addEventListener('click', function () {
+      render(this.getAttribute('data-view'))
+    })
+  }
+  // 支持直接用 ?view=address / #address 打开指定业务，便于分享评审
+  var initial = ''
+  try {
+    initial = (new URLSearchParams(location.search).get('view') || '').replace('#', '')
+  } catch (e) {
+    initial = ''
+  }
+  if (!initial) initial = (location.hash || '').replace('#', '')
+  render(VIEWS[initial] ? initial : 'member')
+})()
+</script>
+</body>
+</html>

@@ -1,10 +1,10 @@
 <template>
   <div class="contact-panel">
     <!-- 标准识别框：粘贴文本 / 拍照识别 / 图片识别 / 清除 / 智能识别 -->
-    <div class="addr-ocr-box">
+    <div v-if="showOcr" class="addr-ocr-box">
       <image-recognize-box
         v-model="pasteText"
-        placeholder="粘贴名片、快递单等文本内容，或拍照 / 选择图片自动识别"
+        :placeholder="placeholder"
         :image-url="imageUrl"
         :loading="ocrLoading"
         :error-text="ocrError"
@@ -31,21 +31,42 @@
           <span v-if="copyable" class="addr-copy-btn" @click="shareContact">分享</span>
         </div>
       </div>
-      <div class="addr-row" v-for="prop in fields" :key="prop.field">
-        <template v-if="accountField && prop.field === accountField">
-          <span class="addr-row__label">{{ prop.label }}</span>
+      <div class="addr-row" :class="{ 'addr-row--top': prop.type === 'textarea' || prop.multiple }"
+           v-for="prop in fields" :key="prop.field">
+        <span class="addr-row__label">
+          {{ prop.label }}<i v-if="prop.required" class="addr-required">*</i>
+        </span>
+        <!-- 只读字段（如期末应付/应收） -->
+        <span v-if="prop.readonly" class="addr-row__static" :class="{ 'is-placeholder': !hasFieldValue(prop) }">
+          {{ hasFieldValue(prop) ? form[prop.field] : (prop.placeholder || '自动计算') }}
+        </span>
+        <!-- 多值字段（如会员多电话/多地址）：可增删行 -->
+        <div v-else-if="prop.multiple" class="addr-multi">
+          <div class="addr-multi__row" v-for="(val, idx) in multiValues[prop.field]" :key="idx">
+            <a-input :value="val" class="addr-row__input" :bordered="false"
+                     :placeholder="getPlaceholder(prop.label)"
+                     @input="onMultiInput(prop.field, idx, $event)" @blur="emitFieldBlur(prop)" />
+            <span v-if="idx === multiValues[prop.field].length - 1" class="addr-mini-btn" @click="addMulti(prop.field)">
+              <a-icon type="plus" />
+            </span>
+            <span v-if="multiValues[prop.field].length > 1" class="addr-mini-btn" @click="removeMulti(prop.field, idx)">
+              <a-icon type="minus" />
+            </span>
+          </div>
+        </div>
+        <!-- 账号行：账号输入框 + 右侧平台下拉框 -->
+        <template v-else-if="isAccountProp(prop)">
           <a-input v-model="form[prop.field]" class="addr-row__input addr-account-input" :bordered="false"
-                   :placeholder="getPlaceholder(prop.label)" />
+                   :placeholder="getPlaceholder(prop.label)" @blur="emitFieldBlur(prop)" />
           <a-select v-model="form[platformField]" class="addr-platform-select" :dropdownMatchSelectWidth="false">
-            <a-select-option v-for="opt in platformOptions" :key="opt" :value="opt">{{ opt }}</a-select-option>
+            <a-select-option v-for="opt in getPlatformOptions(prop)" :key="opt" :value="opt">{{ opt }}</a-select-option>
           </a-select>
         </template>
         <template v-else>
-          <span class="addr-row__label">{{ prop.label }}</span>
           <a-textarea v-if="prop.type === 'textarea'" v-model="form[prop.field]" class="addr-row__input"
-                      :bordered="false" autosize :placeholder="getPlaceholder(prop.label)" />
+                      :bordered="false" autosize :placeholder="getPlaceholder(prop.label)" @blur="emitFieldBlur(prop)" />
           <a-input v-else v-model="form[prop.field]" class="addr-row__input" :bordered="false"
-                   :placeholder="getPlaceholder(prop.label)" />
+                   :placeholder="getPlaceholder(prop.label)" @blur="emitFieldBlur(prop)" />
           <!-- 联系人行：地址簿按钮，从已有会员中选联系人 -->
           <span v-if="prop.field === 'contacts'" class="addr-book-btn" @click="openAddressBook">
             <a-icon type="book" />
@@ -148,7 +169,7 @@ export default {
       type: Boolean,
       default: false
     },
-    // 账号行字段名：设置后该行右侧附带平台下拉框
+    // 账号行字段名：设置后该行右侧附带平台下拉框（字段也可配置 type: 'account'）
     accountField: {
       type: String,
       default: ''
@@ -160,6 +181,16 @@ export default {
     platformOptions: {
       type: Array,
       default: function() { return [] }
+    },
+    // 识别框占位文案（不同业务可覆写）
+    placeholder: {
+      type: String,
+      default: '粘贴名片、快递单等文本内容，或拍照 / 选择图片自动识别'
+    },
+    // 是否展示顶部识别框（配置驱动页面可整体关闭）
+    showOcr: {
+      type: Boolean,
+      default: true
     },
     // 图片在识别框内联显示（地址识别页样式）
     imageInline: {
@@ -180,6 +211,8 @@ export default {
       imageUrl: '',
       previewVisible: false,
       pasteText: '',
+      // 多值字段的编辑行（与 form[field] 以 \n 同步）
+      multiValues: {},
       // 地址簿
       bookVisible: false,
       bookKeyword: '',
@@ -187,6 +220,15 @@ export default {
       bookList: [],
       bookSelected: null,
       bookTimer: null
+    }
+  },
+  watch: {
+    // 调用方每次打开页面会替换 form 对象，据此重建多值行
+    form: {
+      handler() {
+        this.initMultiValues()
+      },
+      immediate: true
     }
   },
   beforeDestroy() {
@@ -198,6 +240,75 @@ export default {
   methods: {
     getPlaceholder(label) {
       return this.ocrLoading ? '识别中...' : ('请输入' + label)
+    },
+    /** 账号行：兼容旧的 account-field 配置与新的字段 type: 'account' */
+    isAccountProp(prop) {
+      return prop.type === 'account' || (!!this.accountField && prop.field === this.accountField)
+    },
+    getPlatformOptions(prop) {
+      return (prop.platformOptions && prop.platformOptions.length) ? prop.platformOptions : this.platformOptions
+    },
+    hasFieldValue(prop) {
+      var value = this.form[prop.field]
+      return value !== undefined && value !== null && String(value).trim() !== ''
+    },
+    /** 按 form 中的 \n 字符串重建多值行 */
+    initMultiValues() {
+      var self = this
+      this.fields.forEach(function(prop) {
+        if (!prop.multiple) return
+        var raw = self.form[prop.field]
+        var list = raw == null ? [] : String(raw).split('\n').filter(function(v) { return v.trim() })
+        if (!list.length) list = ['']
+        self.$set(self.multiValues, prop.field, list)
+      })
+    },
+    /** 多值行 → form 字段（保留空行，保存时由上层过滤） */
+    syncMulti(field) {
+      var list = this.multiValues[field] || []
+      this.$set(this.form, field, list.join('\n'))
+    },
+    onMultiInput(field, index, value) {
+      var list = this.multiValues[field] || ['']
+      this.$set(list, index, value)
+      this.syncMulti(field)
+    },
+    addMulti(field) {
+      var list = this.multiValues[field] || ['']
+      list.push('')
+      this.$set(this.multiValues, field, list)
+      this.syncMulti(field)
+    },
+    removeMulti(field, index) {
+      var list = this.multiValues[field] || ['']
+      if (list.length <= 1) return
+      list.splice(index, 1)
+      this.$set(this.multiValues, field, list)
+      this.syncMulti(field)
+    },
+    /** 字段失焦：供调用方做重复校验等业务处理 */
+    emitFieldBlur(prop) {
+      this.$emit('field-blur', { field: prop.field, value: this.form[prop.field] })
+    },
+    /** 回填单个字段：多值字段合并到空行，普通字段直接赋值 */
+    applyValue(prop, value) {
+      if (prop.multiple) {
+        var incoming = String(value == null ? '' : value).split('\n')
+          .filter(function(v) { return v.trim() })
+        var list = (this.multiValues[prop.field] || ['']).slice()
+        incoming.forEach(function(v) {
+          var emptyIdx = -1
+          for (var i = 0; i < list.length; i++) {
+            if (!list[i].trim()) { emptyIdx = i; break }
+          }
+          if (emptyIdx >= 0) list.splice(emptyIdx, 1, v)
+          else list.push(v)
+        })
+        this.$set(this.multiValues, prop.field, list)
+        this.syncMulti(prop.field)
+      } else {
+        this.$set(this.form, prop.field, value == null ? '' : value)
+      }
     },
     // ===== 分享地址（复制到剪贴板 + 系统分享） =====
     /** 待复制内容：联系人、电话、地址、备注 */
@@ -397,13 +508,23 @@ export default {
         if (item.id === self.bookSelected) target = item
       })
       if (!target) return
-      if (target.contacts) this.form.contacts = target.contacts
-      if (target.telephone) this.form.telephone = String(target.telephone).replace(/\s*\n\s*/g, '')
-      if (target.address) this.form.address = this.formatBookAddress(target.address)
+      var contactsProp = this.findField('contacts')
+      var telephoneProp = this.findField('telephone')
+      var addressProp = this.findField('address')
+      if (target.contacts && contactsProp) this.applyValue(contactsProp, target.contacts)
+      if (target.telephone && telephoneProp) this.applyValue(telephoneProp, String(target.telephone).replace(/\s*\n\s*/g, ''))
+      if (target.address && addressProp) this.applyValue(addressProp, this.formatBookAddress(target.address))
       this.bookVisible = false
       this.bookSelected = null
       this.setHasResult(true)
       this.$emit('filled', this.form)
+    },
+    findField(field) {
+      var found = null
+      this.fields.forEach(function(prop) {
+        if (prop.field === field) found = prop
+      })
+      return found
     },
     // ===== 识别 =====
     triggerCamera() {
@@ -590,11 +711,11 @@ export default {
       }
       var self = this
       this.fields.forEach(function(prop) {
-        if (prop.field === 'address') {
-          // 识别结果按 省/市/区县/乡镇街道 用 / 拼接后回填
-          self.form[prop.field] = self.joinAddressParts(data.address || '')
+        if (prop.field === 'address' && !prop.multiple) {
+          // 地址打印：识别结果按 省/市/区县/乡镇街道 用 / 拼接后回填
+          self.applyValue(prop, self.joinAddressParts(data.address || ''))
         } else if (data[prop.field] != null && data[prop.field] !== '') {
-          self.form[prop.field] = data[prop.field]
+          self.applyValue(prop, data[prop.field])
         }
       })
       this.setHasResult(true)
@@ -674,6 +795,57 @@ export default {
   flex-shrink: 0;
   font-size: 15px;
   color: #595959;
+}
+.addr-required {
+  margin-left: 2px;
+  font-style: normal;
+  color: #f5222d;
+}
+/* 多行/多值字段：标签与首行对齐 */
+.addr-row--top {
+  align-items: flex-start;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.addr-row--top .addr-row__label {
+  line-height: 22px;
+}
+.addr-row__static {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  line-height: 22px;
+  color: #262626;
+  word-break: break-all;
+}
+.addr-row__static.is-placeholder {
+  color: #bfbfbf;
+}
+/* 多值行：每行输入 + 右侧增删按钮 */
+.addr-multi {
+  flex: 1;
+  min-width: 0;
+}
+.addr-multi__row {
+  display: flex;
+  align-items: center;
+}
+.addr-multi__row + .addr-multi__row {
+  margin-top: 4px;
+}
+.addr-mini-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: 6px;
+  color: #1890ff;
+  background: #f0f7ff;
+  border: 1px solid #cfe4ff;
+  border-radius: 8px;
+  cursor: pointer;
 }
 .addr-row__input {
   flex: 1;

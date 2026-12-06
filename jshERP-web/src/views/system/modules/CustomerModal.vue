@@ -1,16 +1,21 @@
 <template>
   <div ref="container">
-    <!-- 手机端：复用标准信息添加页 -->
-    <supplier-info-form-page
-      v-if="isMobileView"
-      type="客户"
+    <!-- 手机端：标准个人信息添加页（配置驱动） -->
+    <person-info-form-page
+      v-if="visible && isMobileView"
+      ref="infoPage"
+      title="客户信息"
+      card-title="基本信息"
       :visible="visible"
+      :fields="customerFields"
       :record="model"
-      :read-only="isReadOnly"
-      @ok="handleStandardOk"
+      :actions="infoActions"
+      :submitting="confirmLoading"
+      :show-ocr="true"
+      @action="onInfoAction"
       @close="close" />
     <a-modal
-      v-else
+      v-else-if="!isMobileView"
       :title="title"
       :width="1200"
       :visible="visible"
@@ -121,12 +126,13 @@
   import {addSupplier,editSupplier,checkSupplier } from '@/api/api'
   import {autoJumpNextInput} from "@/utils/util"
   import {mixinDevice} from '@/utils/mixin'
-  import SupplierInfoFormPage from './SupplierInfoFormPage'
+  import PersonInfoFormPage from '@/components/person/PersonInfoFormPage'
+  import { CUSTOMER_INFO_FIELDS, buildSaveActions } from '@/components/person/personInfoPresets'
   export default {
     name: "CustomerModal",
     mixins: [mixinDevice],
     components: {
-      SupplierInfoFormPage
+      PersonInfoFormPage
     },
     data () {
       return {
@@ -158,6 +164,12 @@
     computed: {
       isMobileView () {
         return this.device === 'mobile'
+      },
+      customerFields () {
+        return CUSTOMER_INFO_FIELDS
+      },
+      infoActions () {
+        return buildSaveActions(this.isReadOnly)
       }
     },
     created () {
@@ -178,9 +190,46 @@
           autoJumpNextInput('customerModal')
         });
       },
-      // 标准页保存成功
-      handleStandardOk (formData) {
-        this.$emit('ok', formData);
+      // 标准页底部按钮：取消 / 保存
+      onInfoAction (payload) {
+        if (payload.key === 'cancel') {
+          this.close();
+          return;
+        }
+        if (payload.key === 'save') {
+          this.saveMobileCustomer(payload.values || {});
+        }
+      },
+      saveMobileCustomer (values) {
+        var that = this;
+        checkSupplier({
+          name: values.supplier,
+          type: '客户',
+          id: this.model.id ? this.model.id : 0
+        }).then(function(res) {
+          if (!(res && res.code === 200)) {
+            that.$message.warning((res && res.data && res.data.message) || '名称校验失败');
+            return;
+          }
+          if (res.data.status) {
+            that.$message.warning('名称已经存在');
+            return;
+          }
+          var formData = Object.assign({}, that.model, values);
+          formData.type = '客户';
+          that.confirmLoading = true;
+          var request = formData.id ? editSupplier(formData) : addSupplier(formData);
+          request.then(function(result) {
+            if (result.code === 200) {
+              that.$emit('ok');
+              that.close();
+            } else {
+              that.$message.warning(result.data.message);
+            }
+          }).finally(function() {
+            that.confirmLoading = false;
+          });
+        });
       },
       close () {
         this.$emit('close');
@@ -242,6 +291,3 @@
     }
   }
 </script>
-<style scoped>
-
-</style>

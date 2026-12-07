@@ -126,7 +126,7 @@
   import { holdStorageKey, readHolds, writeHolds, buildHold, restoreHold } from './utils/billHolds'
   import { buildBillPayload } from './utils/billPayload'
   import { saveReceiptSnapshot } from './utils/billReceipt'
-  import { takePurchaseApplyPrefill, takePurchaseOrderPrefill } from './utils/billPrefill'
+  import { takePurchaseApplyPrefill, takePurchaseOrderPrefill, takePurchaseInPrefill } from './utils/billPrefill'
   import moment from 'moment'
   import { getGoodsAttributes } from '@/views/material/utils/goodsAttributes'
   import { buildGoodsCardModel } from '@/views/material/utils/goodsCardModel'
@@ -344,10 +344,10 @@
         this.billForm.linkApply = ''
         this.initBillForm()
       },
-      // 顶栏关闭：清空本页数据并退出页面；采购订单由外层容器切回报表
+      // 顶栏关闭：清空本页数据并退出页面；采购订单/采购入库由外层容器切回报表
       onClosePage () {
         this.clearOrder()
-        if (this.bill.key === 'purchaseOrder') {
+        if (this.bill.key === 'purchaseOrder' || this.bill.key === 'purchaseIn') {
           this.$emit('close')
           return
         }
@@ -495,6 +495,10 @@
           this.applyPurchaseOrderPrefill()
           return
         }
+        if (this.bill.key === 'purchaseIn') {
+          this.applyPurchaseInPrefill()
+          return
+        }
         if (this.bill.key !== 'purchaseApply') return
         const list = takePurchaseApplyPrefill()
         if (!list.length) return
@@ -517,7 +521,14 @@
       },
       // 请购单转采购订单：带入供应商、关联请购单号与未采购明细
       applyPurchaseOrderPrefill () {
-        const data = takePurchaseOrderPrefill()
+        this.applyRequisitionPrefill(takePurchaseOrderPrefill())
+      },
+      // 请购单直接入库：带入供应商、关联请购单号与未采购明细
+      applyPurchaseInPrefill () {
+        this.applyRequisitionPrefill(takePurchaseInPrefill())
+      },
+      // 请购单预填：供应商、关联请购单号与未采购明细
+      applyRequisitionPrefill (data) {
         if (!data) return
         if (data.organId) this.billForm.organId = data.organId
         if (data.applyNumber) this.billForm.linkApply = data.applyNumber

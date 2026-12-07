@@ -495,26 +495,36 @@
         <div class="agg-footer-wrap">
           <div v-if="aggSaveHint" class="agg-footer-hint" :class="{ 'is-error': aggSaveHintError }">{{ aggSaveHint }}</div>
           <div class="agg-footer">
-            <a-button type="primary" class="agg-footer-btn" :loading="confirmLoading || aggSaving" @click="saveSpecAggregate">保存</a-button>
+            <a-button type="primary" class="agg-footer-btn" :disabled="!specAggregateResult" :loading="confirmLoading || aggSaving" @click="saveSpecAggregate">保存</a-button>
           </div>
         </div>
       </template>
       <a-spin :spinning="specAggregateLoading">
-        <!-- 顶栏独立卡片：识别到的文字，左侧原图缩略图，右侧文字标签自动换行填充 -->
-        <div v-if="specAggregateResult && allOcrTags.length" class="agg-ocr-card">
-          <div v-if="specAggregateResult.imagePath" class="agg-ocr-thumb" title="点击查看大图" @click="openAggImagePreview">
-            <img :src="getSkuImgUrl(specAggregateResult.imagePath)" alt="" />
-            <span class="agg-ocr-thumb-zoom"><a-icon type="zoom-in" /></span>
+        <!-- 识别结果吸顶卡：图片 + 识别文字标签同属一个滚动容器，三列网格整体滑动 -->
+        <div class="agg-ocr-card">
+          <div class="agg-ocr-head">
+            <span class="agg-ocr-title">识别到的文字</span>
+            <span class="agg-ocr-count">{{ aggImages.length ? ('共 ' + aggImages.length + ' 张 · 点击图片编辑') : '点击图片添加 / 拍摄' }}</span>
           </div>
-          <div class="agg-ocr-list">
-            <a-tag v-for="(tag, tIndex) in ocrTagList" :key="'ocr-' + tIndex" class="agg-ocr-item"
-                   :title="formatOcrCardTag(tag)" @click="fillFocusedInput(tag)">{{ formatOcrCardTag(tag) }}</a-tag>
+          <div class="agg-ocr-grid">
+            <!-- 图片框：占网格第 1 列前 3 行，随标签整体一起滑动 -->
+            <div class="agg-ocr-thumb" @click="onAggThumbClick">
+              <img v-if="aggThumbImage" :src="aggThumbImage" alt="" />
+              <a-icon v-else type="picture" class="agg-ocr-thumb-empty" />
+              <span class="agg-ocr-thumb-add" @click.stop="openAggPicker">＋</span>
+            </div>
+            <!-- 识别文字标签：图片右侧 2 列、下方 3 列，同一容器整体滑动，点击可填入当前聚焦输入框 -->
+            <template v-if="ocrTagList.length">
+              <a-tag v-for="(tag, tIndex) in ocrTagList" :key="'ocr-' + tIndex" class="agg-ocr-item"
+                     :title="formatOcrCardTag(tag)" @click="fillFocusedInput(tag)">{{ formatOcrCardTag(tag) }}</a-tag>
+            </template>
+            <div v-else class="agg-ocr-empty-tip">{{ aggImages.length ? '点击「识别」并选择属性后，识别文字会显示在这里' : '点击左侧图片，选择或拍摄后进入图片编辑框识别' }}</div>
           </div>
         </div>
         <div v-if="specAggregateResult" class="agg-sheet-card">
           <a-divider orientation="left" style="margin:8px 0 6px;font-size:13px">商品基础属性</a-divider>
           <div class="agg-props">
-            <div v-for="prop in aggBindableProps" :key="prop.field" class="agg-prop-row">
+            <div v-for="prop in aggVisibleProps" :key="prop.field" class="agg-prop-row">
               <span class="agg-prop-name">{{ prop.label }}：</span>
               <div class="agg-prop-field">
                 <a-input :ref="'aggProp_' + prop.field" v-model="specAggregateResult.commonProps[prop.field]" size="small"
@@ -525,7 +535,8 @@
               <a-icon type="close" class="agg-row-close" @click="clearBaseProp(prop.field)" />
             </div>
           </div>
-          <div v-if="aggUnmatchedProps.length" class="agg-unmatched">
+          <!-- AI添加商品：业务区只保留业务输入框，不显示识别文本与归一化结果行 -->
+          <div v-if="aggUnmatchedProps.length && !aiMode" class="agg-unmatched">
             <div v-for="(prop, uIndex) in aggUnmatchedProps" :key="'um-' + uIndex" class="agg-unmatched-row">
               <span class="agg-unmatched-label">{{ prop.targetLabel || prop.label }}：</span>
               <a-input class="agg-unmatched-value-input" size="small" v-model="prop.value" @change="syncUnmatchedPropValue(prop)" />
@@ -667,11 +678,171 @@
         </div>
       </a-spin>
     </a-modal>
-    <!-- 识别原图大图预览：点击任意位置关闭 -->
-    <div v-if="aggImagePreviewVisible" class="agg-image-lightbox" @click="closeAggImagePreview">
-      <img class="agg-image-lightbox-img" :src="getSkuImgUrl(specAggregateResult && specAggregateResult.imagePath)" alt="" />
-      <div class="agg-image-lightbox-hint">点击任意位置关闭</div>
-    </div>
+    <!-- 图片来源选择：相册（可多选）/ 拍照，选完进入图片编辑框 -->
+    <a-modal
+      :visible="aggImagePickerVisible"
+      :width="isMobileView ? '100%' : 420"
+      :zIndex="1600"
+      :footer="null"
+      :closable="false"
+      wrapClassName="agg-picker-wrap"
+      @cancel="closeAggPicker">
+      <div class="agg-picker">
+        <div class="agg-picker-head">
+          <span class="agg-picker-title">添加图片</span>
+          <a-icon type="close" class="agg-picker-close" @click="closeAggPicker" />
+        </div>
+        <div class="agg-picker-tip">支持一次选择多张，选择后进入图片编辑框</div>
+        <div class="agg-picker-grid">
+          <div class="agg-picker-tile" @click="triggerAggGallery">
+            <a-icon type="picture" class="agg-picker-ico" />
+            <span>相册</span>
+            <span class="agg-picker-sub">可多选</span>
+          </div>
+          <div class="agg-picker-tile" @click="triggerAggCamera">
+            <a-icon type="camera" class="agg-picker-ico" />
+            <span>拍照</span>
+            <span class="agg-picker-sub">拍完可继续添加</span>
+          </div>
+        </div>
+        <button type="button" class="agg-picker-cancel" @click="closeAggPicker">取 消</button>
+      </div>
+    </a-modal>
+    <!-- 图片编辑框：多图切换、裁剪框、角度刻度，识别全部图片后回填 -->
+    <a-modal
+      :visible="aggImagePreviewVisible"
+      :width="isMobileView ? '100%' : 720"
+      :zIndex="1500"
+      :footer="null"
+      :closable="false"
+      centered
+      wrapClassName="agg-lightbox-wrap"
+      @cancel="closeAggImagePreview">
+      <div class="agg-image-editor">
+        <div class="agg-editor-head">
+          <span class="agg-editor-count">{{ aggImages.length ? aggActiveImageIndex + 1 : 0 }} / {{ aggImages.length }}</span>
+          <a-icon type="close" class="agg-editor-close" @click="closeAggImagePreview" />
+        </div>
+        <div class="agg-editor-hint">拖动图片调整裁剪区域，双指或滚轮缩放；拖动下方刻度校正角度</div>
+        <div ref="aggEditorStage" class="agg-editor-stage"
+             @pointerdown="onAggEditorPointerDown"
+             @pointermove="onAggEditorPointerMove"
+             @pointerup="onAggEditorPointerUp"
+             @pointercancel="onAggEditorPointerUp"
+             @wheel.prevent="onAggEditorWheel">
+          <img v-if="aggActiveImage && aggActiveImage.preview" :src="aggActiveImage.preview"
+               :style="aggCropImageStyle" class="agg-editor-img" alt="" />
+          <span v-else class="agg-editor-loading">{{ aggImages.length ? '加载中…' : '暂无图片，点击下方「添加」' }}</span>
+          <!-- 固定裁剪框：框外压暗，九宫格与四角手柄 -->
+          <div class="agg-editor-crop">
+            <span class="agg-editor-crop-line is-v" style="left:33.33%"></span>
+            <span class="agg-editor-crop-line is-v" style="left:66.66%"></span>
+            <span class="agg-editor-crop-line is-h" style="top:33.33%"></span>
+            <span class="agg-editor-crop-line is-h" style="top:66.66%"></span>
+            <span class="agg-editor-crop-corner is-tl"></span>
+            <span class="agg-editor-crop-corner is-tr"></span>
+            <span class="agg-editor-crop-corner is-bl"></span>
+            <span class="agg-editor-crop-corner is-br"></span>
+          </div>
+          <button v-if="aggActiveImageIndex > 0" type="button" class="agg-editor-arrow is-left"
+                  @pointerdown.stop @click.stop="prevAggImage">
+            <a-icon type="left" />
+          </button>
+          <button v-if="aggActiveImageIndex < aggImages.length - 1" type="button" class="agg-editor-arrow is-right"
+                  @pointerdown.stop @click.stop="nextAggImage">
+            <a-icon type="right" />
+          </button>
+        </div>
+        <!-- 角度刻度：左右拖动校正角度 -->
+        <div v-if="aggActiveImage && aggActiveImage.preview"
+             class="agg-image-angle"
+             @pointerdown.stop.prevent="startAggAngleDrag"
+             @pointermove.stop.prevent="moveAggAngleDrag"
+             @pointerup.stop.prevent="endAggAngleDrag"
+             @pointercancel.stop.prevent="endAggAngleDrag">
+          <div class="agg-image-angle-ruler" :style="aggAngleRulerStyle">
+            <span v-for="tick in aggAngleTicks" :key="tick.key" class="agg-image-angle-tick"
+                  :class="{ 'is-major': tick.major }" :style="{ left: tick.left }"></span>
+          </div>
+          <span class="agg-image-angle-cursor"></span>
+          <span class="agg-image-angle-value">{{ aggAngleText }}</span>
+        </div>
+        <!-- 底部缩略图条：切换图片，右上角删除，末尾＋继续添加 -->
+        <div class="agg-editor-thumbs">
+          <div v-for="(img, index) in aggImages" :key="'ed-' + img.key"
+               class="agg-editor-thumb" :class="{ 'is-active': index === aggActiveImageIndex }"
+               @click="selectAggImage(index)">
+            <img v-if="img.preview" :src="img.preview" alt="" />
+            <button type="button" class="agg-editor-thumb-del" title="删除图片"
+                    @click.stop="removeAggImage(index)">
+              <a-icon type="close" />
+            </button>
+          </div>
+          <div class="agg-editor-add" @click="openAggPicker">
+            <a-icon type="plus" />
+            <span>添加</span>
+          </div>
+        </div>
+        <div class="agg-editor-tip">识别将对全部图片逐张识别，并合并回填到识别结果页</div>
+        <div class="agg-editor-actions">
+          <button type="button" class="agg-editor-reset" @click="resetAggCrop">重 置</button>
+          <button type="button" class="agg-editor-recognize"
+                  :disabled="!aggImages.length || aggImages.some(item => item.loading) || aggImageRecognizing"
+                  @click="openAggAttrSheet">{{ aggImageRecognizing ? '识别中…' : '识 别' }}</button>
+        </div>
+      </div>
+    </a-modal>
+    <!-- 属性选择：图片编辑框点「识别」后弹出，先选类别与识别属性，再执行识别并回填 -->
+    <a-modal
+      :visible="aggAttrSheetVisible"
+      :width="isMobileView ? '100%' : 480"
+      :zIndex="1600"
+      :footer="null"
+      :closable="false"
+      :destroyOnClose="true"
+      wrapClassName="agg-attr-modal-wrap"
+      @cancel="closeAggAttrSheet">
+      <div class="agg-attr-sheet">
+        <div class="agg-attr-head">
+          <span class="agg-attr-title">选择商品属性</span>
+          <a-icon type="close" class="agg-attr-close" @click="closeAggAttrSheet" />
+        </div>
+        <div class="agg-attr-tip">类别决定规格字段，勾选属性决定识别结果页展示与回填的字段</div>
+
+        <div class="agg-attr-block">
+          <div class="agg-attr-label">商品类别<span class="agg-attr-req">*</span></div>
+          <a-tree-select
+            v-model="aggAttrCategoryId"
+            style="width:100%"
+            :dropdownStyle="{maxHeight:'220px',overflow:'auto',zIndex:1700}"
+            allow-clear
+            :treeData="categoryTreeFiltered"
+            :treeDefaultExpandAll="true"
+            placeholder="请选择商品类别" />
+        </div>
+
+        <div class="agg-attr-block">
+          <div class="agg-attr-label">识别属性</div>
+          <div class="agg-attr-chips">
+            <span v-for="opt in aggAttrOptions" :key="'agg-attr-' + opt.field"
+                  class="agg-attr-chip" :class="{ 'is-on': aggRecognizeFields.indexOf(opt.field) >= 0 }"
+                  @click="toggleAggRecognizeField(opt.field)">
+              <a-icon v-if="aggRecognizeFields.indexOf(opt.field) >= 0" type="check" class="agg-attr-chip-tick" />
+              {{ opt.label }}
+            </span>
+          </div>
+        </div>
+
+        <div class="agg-attr-hint">默认勾选常用属性；未选类别时无法开始识别。</div>
+
+        <div class="agg-attr-actions">
+          <button type="button" class="agg-attr-cancel" @click="closeAggAttrSheet">取 消</button>
+          <button type="button" class="agg-attr-confirm"
+                  :disabled="!aggAttrCategoryId || !aggRecognizeFields.length"
+                  @click="confirmAggAttrSheet">开始识别</button>
+        </div>
+      </div>
+    </a-modal>
     <!-- 价格设置弹层：规格设置 + 价格信息，保存后写入商品 -->
     <a-modal
       :visible="priceSheetVisible"
@@ -884,6 +1055,9 @@
       :entry-user="openingStockForm.entryUser"
       :date-text="openingStockForm.dateText"
       @close="closeOpeningStockPreview" />
+    <!-- 识别原图文件框：相册多选 / 拍照 -->
+    <input ref="aggGalleryInput" type="file" accept="image/*" multiple class="agg-file-input" @change="onAggFilesChange" />
+    <input ref="aggCameraInput" type="file" accept="image/*" capture="environment" class="agg-file-input" @change="onAggFilesChange" />
     <!-- 规格图片文件框由 createSpecImageInput() 挂在 body，避免受隐藏宿主/弹层层叠影响 -->
     <!-- 规格值图片裁剪：选图后先加载到裁剪框，确认裁剪后再上传回填 -->
     <crop-image-modal
@@ -892,6 +1066,7 @@
       @confirm="onSpecCropConfirm"
       @cancel="onSpecCropCancel"
       @error="onSpecCropError" />
+  </component>
 </template>
 <script>
   import pick from 'lodash.pick'
@@ -914,6 +1089,13 @@
   import { axios as uploadHttp } from '@/utils/request'
   import { compressImageFile } from '@/utils/imageCompress'
   import { enableKeyboardInputOverlay, disableKeyboardInputOverlay } from '@/utils/keyboardInputOverlay'
+  import { recognizeTextFromImage } from '@/views/material/utils/productTextScan'
+
+  // 识别结果页图片角度刻度：每 1° 对应的像素宽度 / 送 OCR 的长边上限
+  const AGG_ANGLE_PX_PER_DEG = 4
+  const AGG_MAX_OCR_EDGE = 2048
+  // 图片编辑框裁剪框占舞台的比例：左右各留 15%，上下各留 11%
+  const AGG_CROP_FRAME = { left: 0.15, top: 0.11, width: 0.7, height: 0.78 }
 
   // 识别结果页输入框：聚焦时在键盘上方弹出文本输入弹层（价格设置弹层已显式关闭接管）
   const AGG_KEYBOARD_INPUT_SELECTOR = '.agg-sheet-modal:not(.price-sheet-modal) .ant-modal-body input, .agg-sheet-modal:not(.price-sheet-modal) .ant-modal-body textarea'
@@ -923,6 +1105,8 @@
     props: {
       // 内联模式：表单直接铺在页面中，不再以弹层形式出现
       inline: { type: Boolean, default: false },
+      // AI添加商品模式：页面直接展示识别结果，关闭结果页时退出表单
+      aiMode: { type: Boolean, default: false },
       // 直接编辑模式：不渲染标准编辑表单，只加载“编辑商品”价格页
       directPriceEdit: { type: Boolean, default: false }
     },
@@ -999,8 +1183,34 @@
         aggSaving: false,
         aggSaveHint: '',
         aggSaveHintError: false,
-        // 识别原图大图预览（识别到的文字卡片左上角缩略图点击打开）
+        // 识别原图大图预览（识别结果页图片框点击图片打开）
         aggImagePreviewVisible: false,
+        // 图片来源选择弹层：相册（可多选）/ 拍照
+        aggImagePickerVisible: false,
+        // 识别结果页图片框：可添加/拍摄多张图片
+        aggImages: [],
+        aggImageSeq: 0,
+        aggActiveImageIndex: 0,
+        aggImageRecognizing: false,
+        // 属性选择弹层：识别前选择商品类别与需要展示/回填的基础属性
+        aggAttrSheetVisible: false,
+        aggAttrCategoryId: undefined,
+        aggRecognizeFields: [],
+        // 图片编辑框裁剪：舞台尺寸与拖拽/缩放状态
+        aggStageW: 0,
+        aggStageH: 0,
+        aggCropDragging: false,
+        aggCropPointers: {},
+        aggCropPanStart: null,
+        aggCropStartDist: 0,
+        aggCropStartScale: 1,
+        // 大图角度刻度尺与拖动调整状态
+        aggAngleTicks: [],
+        aggAngleDragging: false,
+        aggAngleStartX: 0,
+        aggAngleStartAngle: 0,
+        aggAngleDragValue: 0,
+        aggRotateTimer: null,
         // 规格图片识别原文，键为 mIndex_vIndex，保存商品时用于纠错学习
         specOcrRawMap: {},
         specJudgements: [],
@@ -1279,9 +1489,54 @@
           .filter(p => this.basePropertyFields.includes(p.field) && skip.indexOf(p.field) < 0 && p.visible !== false)
           .map(p => ({ field: p.field, label: p.anotherName || p.nativeName, nativeName: p.nativeName || '' }))
       },
+      // 属性选择弹层中的可选识别属性：与基础属性保持一致
+      aggAttrOptions() {
+        return this.aggBindableProps
+      },
+      // 识别结果页实际展示的基础属性：仅展示本次勾选的属性；未勾选时兼容旧流程展示全部
+      aggVisibleProps() {
+        let fields = this.aggRecognizeFields || []
+        // AI添加商品：兜底默认属性，避免未经过属性选择时把全部属性都铺出来
+        if (!fields.length && this.aiMode) {
+          fields = ['name', 'unit', 'brand', 'fabric', 'grade', 'safetyCategory', 'barCode']
+        }
+        if (!fields.length) return this.aggBindableProps
+        return this.aggBindableProps.filter(prop => fields.indexOf(prop.field) >= 0)
+      },
       // 识别结果页标题
       aggregateModalTitle() {
-        return '识别结果确认'
+        return this.aiMode ? 'AI添加商品' : '识别结果确认'
+      },
+      // 当前查看的识别原图
+      aggActiveImage() {
+        return this.aggImages[this.aggActiveImageIndex] || null
+      },
+      // 当前角度：拖动中取实时值，松手后取图片已落地的角度
+      aggAngleValue() {
+        if (this.aggAngleDragging) return this.aggAngleDragValue
+        return (this.aggActiveImage && this.aggActiveImage.angle) || 0
+      },
+      aggAngleText() {
+        return this.aggAngleValue + '°'
+      },
+      // 刻度按绝对角度铺开，整体平移到当前角度，中心游标固定不动
+      aggAngleRulerStyle() {
+        return { transform: 'translateX(' + (-this.aggAngleValue * AGG_ANGLE_PX_PER_DEG) + 'px)' }
+      },
+      // 识别结果卡片左侧显示的当前图片
+      aggThumbImage() {
+        return (this.aggActiveImage && this.aggActiveImage.preview) || ''
+      },
+      // 编辑框图片变换：平移 + 缩放，拖动角度刻度时叠加旋转预览
+      aggCropImageStyle() {
+        const item = this.aggActiveImage
+        if (!item) return null
+        const view = item.view || { scale: 1, x: 0, y: 0 }
+        let transform = 'translate3d(' + (view.x || 0) + 'px,' + (view.y || 0) + 'px,0) scale(' + (view.scale || 1) + ')'
+        if (this.aggAngleDragging) {
+          transform += ' rotate(' + (this.aggAngleDragValue - this.aggAngleStartAngle) + 'deg)'
+        }
+        return { transform }
       },
       // 识别到的全部内容标签（如 200*230），点击可填入当前聚焦的输入框
       allOcrTags() {
@@ -1519,6 +1774,7 @@
       window.removeEventListener('beforeunload', this.handleBeforeUnload)
       if (this.draftWatchTimer) clearInterval(this.draftWatchTimer)
       if (this.draftTimer) clearTimeout(this.draftTimer)
+      if (this.aggRotateTimer) clearTimeout(this.aggRotateTimer)
       this.destroySpecImageInput()
     },
     methods: {
@@ -2873,11 +3129,57 @@
         }
         this.openSpecRecognize(image)
       },
-      /** 用已上传/已识别的单张图片识别，展示识别结果页（AI添加页也有调用） */
-      openSpecRecognize(image) {
+      /** 用已上传/已识别的图片识别，展示识别结果页（AI添加页也有调用） */
+      /**
+       * AI添加商品：直接展示识别结果页，初始只显示识别卡片；
+       * 基础属性、规格与价格在识别完成后再渲染。
+       */
+      openAggregateEmptyResult() {
+        this.specAggregateResult = null
+        this.baseAutoFillMap = {}
+        this.baseOcrRawMap = {}
+        this.aggSpecApplied = false
+        this.aggFieldErrors = {}
+        this.aggManuallyEditedFields = {}
+        this.aggSaving = false
+        this.aggSaveHint = ''
+        this.aggSaveHintError = false
+        this.aggImagePreviewVisible = false
+        this.aggImagePickerVisible = false
+        this.aggAttrSheetVisible = false
+        this.aggAttrCategoryId = undefined
+        this.aggAngleDragging = false
+        this.aggImages = []
+        this.aggActiveImageIndex = 0
+        this.aggImageRecognizing = false
+        // 识别属性默认在打开属性选择弹层时按已加载的属性生成
+        this.aggRecognizeFields = []
+        this.specAggregateLoading = false
+        this.specAggregateVisible = true
+      },
+      /** 默认勾选的识别属性：名称、单位、品牌、面料、等级、安全类别、条码 */
+      defaultAggRecognizeFields() {
+        const defaults = ['name', 'unit', 'brand', 'fabric', 'grade', 'safetyCategory', 'barCode']
+        let fields = this.aggAttrOptions
+          .filter(opt => defaults.indexOf(opt.field) >= 0)
+          .map(opt => opt.field)
+        if (!fields.length) fields = this.aggAttrOptions.slice(0, 5).map(opt => opt.field)
+        return fields
+      },
+      openSpecRecognize(image, keepImages) {
         if (!image || (!image.rawText && !image.imagePath)) {
           this.$message.warning('未识别到图片文字，请重新拍照或选择图片')
           return
+        }
+        // 识别结果页图片框：首次进入时带入本次识别图片，之后可在结果页继续添加/拍摄
+        if (!keepImages) {
+          const preview = image.preview || (image.imagePath ? getSkuImgUrl(image.imagePath) : '')
+          this.aggImages = preview
+            ? [{ key: 'agg_' + Date.now(), preview, origin: image.preview || '', angle: 0, imagePath: image.imagePath || '', loading: false, view: { scale: 1, x: 0, y: 0 } }]
+            : []
+          this.aggActiveImageIndex = 0
+          this.aggImagePreviewVisible = false
+          this.aggAngleDragging = false
         }
         let categoryId = this.resolveAggCategoryId()
         // 维度配置来自类别规格：名称、属性ID、子规格名、类别已配置的规格值
@@ -2934,19 +3236,26 @@
           if (p.anotherName) labelAliases[this.normOcrLabel(p.anotherName)] = p.field
         })
         Object.assign(labelAliases, this.aggLabelAliases || {})
+        // 识别页图片可能带 base64 预览，仅回传文字与图片地址，避免请求体过大
+        let aggregateImage = { rawText: image.rawText || '', imagePath: image.imagePath || '' }
         postAction('/spec/sample/recognizeProduct', {
-          image: image,
+          image: aggregateImage,
           categoryId: categoryId || null,
           dimensions: dimensions,
           labelAliases: labelAliases
         }).then(res => {
           this.specAggregateLoading = false
           if (!res || res.code !== 200) {
-            this.specAggregateVisible = false
+            // AI添加商品：识别失败时保留识别结果页，便于调整图片后重试
+            if (!this.aiMode) this.specAggregateVisible = false
             this.$message.error((res && (res.msg || res.message)) || '商品识别失败')
             return
           }
           this.specAggregateResult = res.data
+          // AI添加商品：未经过属性选择时按默认属性展示，避免渲染全部基础属性
+          if (this.aiMode && !this.aggRecognizeFields.length) {
+            this.aggRecognizeFields = this.defaultAggRecognizeFields()
+          }
           this.baseOcrRawMap = Object.assign({}, res.data.commonPropsRaw || {})
           this.prepareAggregateSpecGroups()
           this.prepareAggregateProps()
@@ -2965,7 +3274,7 @@
           })
         }).catch(() => {
           this.specAggregateLoading = false
-          this.specAggregateVisible = false
+          if (!this.aiMode) this.specAggregateVisible = false
           this.$message.error('商品识别失败，请稍后重试')
         })
       },
@@ -3301,6 +3610,15 @@
         this.aggSaveHint = ''
         this.aggSaveHintError = false
         this.aggImagePreviewVisible = false
+        this.aggImagePickerVisible = false
+        this.aggAttrSheetVisible = false
+        this.aggAngleDragging = false
+        this.clearAggCropGesture()
+        this.aggImages = []
+        this.aggActiveImageIndex = 0
+        this.aggImageRecognizing = false
+        // AI添加商品：关闭结果页即结束本次添加，由外层页面返回列表
+        if (this.aiMode) this.close()
       },
       /** 识别结果页底部保存提示（弹层内可见，避免提示被弹层遮挡） */
       showAggSaveHint(text, isError) {
@@ -3566,13 +3884,482 @@
         let rows = this.meTable.dataSource || []
         this.sheetActiveRows = rows.filter(row => keys.indexOf(row.sku) !== -1)
       },
-      openAggImagePreview() {
-        let result = this.specAggregateResult
-        if (!result || !result.imagePath) return
+      openAggImagePreview(index) {
+        if (this.aggImages.length && (index < 0 || index >= this.aggImages.length)) return
+        this.ensureAggAngleTicks()
+        this.aggActiveImageIndex = this.aggImages.length ? index : 0
+        this.aggAngleDragging = false
+        this.clearAggCropGesture()
         this.aggImagePreviewVisible = true
+        // 裁剪换算依赖舞台实际宽高，弹层打开后再测量
+        this.$nextTick(() => this.measureAggStage())
       },
       closeAggImagePreview() {
+        this.aggAngleDragging = false
         this.aggImagePreviewVisible = false
+        this.clearAggCropGesture()
+      },
+      selectAggImage(index) {
+        if (index < 0 || index >= this.aggImages.length) return
+        this.aggActiveImageIndex = index
+        this.aggAngleDragging = false
+        this.clearAggCropGesture()
+      },
+      prevAggImage() {
+        this.selectAggImage(this.aggActiveImageIndex - 1)
+      },
+      nextAggImage() {
+        this.selectAggImage(this.aggActiveImageIndex + 1)
+      },
+      /** 图片编辑框尺寸：裁剪换算依赖舞台实际宽高 */
+      measureAggStage() {
+        const stage = this.$refs.aggEditorStage
+        if (!stage) return
+        this.aggStageW = stage.clientWidth
+        this.aggStageH = stage.clientHeight
+      },
+      // 每张图片独立保存缩放与平移，切换图片后保留各自的裁剪位置
+      ensureAggView(item) {
+        if (!item.view) this.$set(item, 'view', { scale: 1, x: 0, y: 0 })
+        return item.view
+      },
+      clampAggScale(scale) {
+        return Math.max(1, Math.min(4, Math.round((scale || 1) * 100) / 100))
+      },
+      clearAggCropGesture() {
+        this.aggCropDragging = false
+        this.aggCropPointers = {}
+        this.aggCropPanStart = null
+        this.aggCropStartDist = 0
+      },
+      aggPointerDistance() {
+        const points = Object.keys(this.aggCropPointers).map(id => this.aggCropPointers[id])
+        if (points.length < 2) return 0
+        const dx = points[0].x - points[1].x
+        const dy = points[0].y - points[1].y
+        return Math.sqrt(dx * dx + dy * dy)
+      },
+      resetAggCrop() {
+        const item = this.aggActiveImage
+        if (!item) return
+        this.$set(item, 'view', { scale: 1, x: 0, y: 0 })
+        this.clearAggCropGesture()
+      },
+      onAggEditorPointerDown(e) {
+        const item = this.aggActiveImage
+        if (!item || !item.preview || item.loading) return
+        if (e.pointerType === 'mouse' && e.button !== 0) return
+        const view = this.ensureAggView(item)
+        this.aggCropPointers[e.pointerId] = { x: e.clientX, y: e.clientY }
+        const ids = Object.keys(this.aggCropPointers)
+        if (ids.length === 1) {
+          this.aggCropPanStart = { x: view.x || 0, y: view.y || 0, clientX: e.clientX, clientY: e.clientY }
+          this.aggCropStartDist = 0
+        } else if (ids.length === 2) {
+          // 双指开始缩放：记录初始间距与缩放值
+          this.aggCropPanStart = null
+          this.aggCropStartDist = this.aggPointerDistance()
+          this.aggCropStartScale = view.scale || 1
+        }
+        this.aggCropDragging = true
+        const stage = e.currentTarget
+        if (stage && stage.setPointerCapture) {
+          try { stage.setPointerCapture(e.pointerId) } catch (err) { /* 部分环境不支持指针捕获 */ }
+        }
+      },
+      onAggEditorPointerMove(e) {
+        if (!this.aggCropDragging) return
+        if (this.aggCropPointers[e.pointerId]) {
+          this.aggCropPointers[e.pointerId] = { x: e.clientX, y: e.clientY }
+        }
+        const item = this.aggActiveImage
+        if (!item) return
+        const view = this.ensureAggView(item)
+        const ids = Object.keys(this.aggCropPointers)
+        if (ids.length >= 2) {
+          const dist = this.aggPointerDistance()
+          if (this.aggCropStartDist > 0 && dist > 0) {
+            view.scale = this.clampAggScale(this.aggCropStartScale * dist / this.aggCropStartDist)
+          }
+          return
+        }
+        if (this.aggCropPanStart) {
+          view.x = this.aggCropPanStart.x + (e.clientX - this.aggCropPanStart.clientX)
+          view.y = this.aggCropPanStart.y + (e.clientY - this.aggCropPanStart.clientY)
+        }
+      },
+      onAggEditorPointerUp(e) {
+        if (this.aggCropPointers[e.pointerId]) delete this.aggCropPointers[e.pointerId]
+        const ids = Object.keys(this.aggCropPointers)
+        if (!ids.length) {
+          this.aggCropDragging = false
+          this.aggCropPanStart = null
+          this.aggCropStartDist = 0
+          return
+        }
+        if (ids.length === 1) {
+          // 双指变单指：以剩余手指重新作为拖动起点
+          const rest = this.aggCropPointers[ids[0]]
+          const item = this.aggActiveImage
+          const view = item ? this.ensureAggView(item) : null
+          this.aggCropPanStart = view ? { x: view.x || 0, y: view.y || 0, clientX: rest.x, clientY: rest.y } : null
+          this.aggCropStartDist = 0
+        }
+      },
+      onAggEditorWheel(e) {
+        const item = this.aggActiveImage
+        if (!item || !item.preview) return
+        const view = this.ensureAggView(item)
+        const factor = e.deltaY > 0 ? 0.92 : 1.08
+        view.scale = this.clampAggScale((view.scale || 1) * factor)
+      },
+      ensureAggAngleTicks() {
+        if (this.aggAngleTicks.length) return
+        const ticks = []
+        for (let deg = -230; deg <= 230; deg++) {
+          ticks.push({
+            key: deg,
+            left: 'calc(50% + ' + deg * AGG_ANGLE_PX_PER_DEG + 'px)',
+            major: Math.abs(deg % 5) === 0
+          })
+        }
+        this.aggAngleTicks = ticks
+      },
+      startAggAngleDrag(e) {
+        const item = this.aggActiveImage
+        if (!item || item.loading) return
+        if (e.pointerType === 'mouse' && e.button !== 0) return
+        this.aggAngleDragging = true
+        this.aggAngleStartX = e.clientX
+        this.aggAngleStartAngle = item.angle || 0
+        this.aggAngleDragValue = this.aggAngleStartAngle
+        const track = e.currentTarget
+        if (track && track.setPointerCapture) {
+          try { track.setPointerCapture(e.pointerId) } catch (err) { /* 部分环境不支持指针捕获 */ }
+        }
+      },
+      moveAggAngleDrag(e) {
+        if (!this.aggAngleDragging) return
+        const delta = (e.clientX - this.aggAngleStartX) / AGG_ANGLE_PX_PER_DEG
+        this.aggAngleDragValue = Math.max(-180, Math.min(180, Math.round(this.aggAngleStartAngle + delta)))
+      },
+      endAggAngleDrag() {
+        if (!this.aggAngleDragging) return
+        this.aggAngleDragging = false
+        const target = this.aggAngleDragValue
+        const item = this.aggActiveImage
+        if (!item || target === this.aggAngleStartAngle) return
+        const source = item.origin || getSkuImgUrl(item.imagePath)
+        if (!source) return
+        this.loadImage(source).then(img => {
+          const base64 = this.rotateBase64(img, target)
+          if (!base64 || this.aggImages.indexOf(item) === -1) return
+          item.origin = source
+          item.preview = base64
+          item.angle = target
+          // 旋转后图片尺寸变化，裁剪位置回到居中
+          this.$set(item, 'view', { scale: 1, x: 0, y: 0 })
+          this.scheduleAggRotateUpload(base64, item)
+        }).catch(() => {
+          this.$message.error('图片旋转失败，请重试')
+        })
+      },
+      // 角度调整后同步图片地址，识别仍由「识别」按钮触发
+      scheduleAggRotateUpload(base64, item) {
+        if (this.aggRotateTimer) clearTimeout(this.aggRotateTimer)
+        this.aggRotateTimer = setTimeout(() => {
+          this.aggRotateTimer = null
+          if (!item || this.aggImages.indexOf(item) === -1 || item.preview !== base64) return
+          this.uploadBase64(base64).then(path => {
+            if (!path || this.aggImages.indexOf(item) === -1 || item.preview !== base64) return
+            item.imagePath = path
+          }).catch(() => {})
+        }, 400)
+      },
+      openAggPicker() {
+        this.aggImagePickerVisible = true
+      },
+      closeAggPicker() {
+        this.aggImagePickerVisible = false
+      },
+      // 点击识别结果卡片左侧图片：直接进入图片编辑框，来源选择在编辑框内「添加」
+      onAggThumbClick() {
+        this.openAggImagePreview(this.aggImages.length ? this.aggActiveImageIndex : 0)
+      },
+      triggerAggGallery() {
+        this.aggImagePickerVisible = false
+        if (this.$refs.aggGalleryInput) this.$refs.aggGalleryInput.click()
+      },
+      triggerAggCamera() {
+        this.aggImagePickerVisible = false
+        if (this.$refs.aggCameraInput) this.$refs.aggCameraInput.click()
+      },
+      onAggFilesChange(e) {
+        const files = Array.from((e.target && e.target.files) || [])
+        e.target.value = ''
+        if (!files.length) return
+        files.forEach(file => this.addAggImage(file))
+        // 选完图片进入编辑框，可继续裁剪、调角度或追加图片
+        this.$nextTick(() => this.openAggImagePreview(this.aggImages.length - 1))
+      },
+      addAggImage(file) {
+        // 识别结果页图片仅供识别参考：读取后直接上传，裁剪在编辑框内完成
+        const item = { key: 'agg_' + Date.now() + '_' + (this.aggImageSeq++), preview: '', origin: '', angle: 0, imagePath: '', loading: true, view: { scale: 1, x: 0, y: 0 } }
+        this.aggImages.push(item)
+        this.aggActiveImageIndex = this.aggImages.length - 1
+        this.fileToBase64(file).then(base64 => this.normalizeImage(base64)).then(base64 => {
+          if (this.aggImages.indexOf(item) === -1) return
+          item.preview = base64
+          item.origin = base64
+          item.loading = false
+          const formData = new FormData()
+          formData.append('file', file)
+          formData.append('biz', 'material')
+          uploadHttp.post('/systemConfig/upload', formData).then(res => {
+            if (this.aggImages.indexOf(item) === -1) return
+            if (res && res.code === 200 && res.data) item.imagePath = res.data
+          }).catch(() => {})
+        }).catch(() => {
+          const index = this.aggImages.indexOf(item)
+          if (index > -1) this.removeAggImage(index)
+          this.$message.error('图片读取失败，请重试')
+        })
+      },
+      removeAggImage(index) {
+        if (this.aggRotateTimer) {
+          clearTimeout(this.aggRotateTimer)
+          this.aggRotateTimer = null
+        }
+        this.aggImages.splice(index, 1)
+        this.aggAngleDragging = false
+        this.clearAggCropGesture()
+        if (!this.aggImages.length) {
+          this.aggActiveImageIndex = 0
+          this.aggImagePreviewVisible = false
+          return
+        }
+        if (this.aggActiveImageIndex > index) {
+          this.aggActiveImageIndex--
+        } else if (this.aggActiveImageIndex >= this.aggImages.length) {
+          this.aggActiveImageIndex = this.aggImages.length - 1
+        }
+      },
+      /** 图片编辑框点「识别」：先弹出属性选择，确认后再识别 */
+      openAggAttrSheet() {
+        if (this.aggImageRecognizing || !this.aggImages.length) return
+        if (this.aggImages.some(item => item.loading)) return
+        this.aggAttrCategoryId = this.resolveAggCategoryId() || undefined
+        if (!this.aggRecognizeFields.length) this.aggRecognizeFields = this.defaultAggRecognizeFields()
+        this.aggAngleDragging = false
+        this.aggAttrSheetVisible = true
+      },
+      closeAggAttrSheet() {
+        this.aggAttrSheetVisible = false
+      },
+      /** 勾选/取消识别属性，至少保留一项 */
+      toggleAggRecognizeField(field) {
+        const index = this.aggRecognizeFields.indexOf(field)
+        if (index >= 0) {
+          if (this.aggRecognizeFields.length <= 1) {
+            this.$message.warning('至少保留一个识别属性')
+            return
+          }
+          this.aggRecognizeFields.splice(index, 1)
+        } else {
+          this.aggRecognizeFields.push(field)
+        }
+      },
+      /** 确认属性选择：写入类别并等待规格加载，再逐张识别 */
+      confirmAggAttrSheet() {
+        if (!this.aggAttrCategoryId) {
+          this.$message.warning('请先选择商品类别')
+          return
+        }
+        if (!this.aggRecognizeFields.length) {
+          this.$message.warning('请至少选择一个识别属性')
+          return
+        }
+        this.aggAttrSheetVisible = false
+        // 切换类别时先清空旧规格，待新类别规格加载完成后再识别
+        if (String(this.resolveAggCategoryId() || '') !== String(this.aggAttrCategoryId)) {
+          this.specModules = []
+        }
+        // 类别写入表单，触发规格配置加载，识别结果页按类别渲染规格框
+        this.applyPresetCategory(this.aggAttrCategoryId, this.findCategoryUnit(this.aggAttrCategoryId))
+        this.waitAggSpecReady(0)
+      },
+      /** 等待类别规格加载完成后再识别，避免规格维度为空 */
+      waitAggSpecReady(tries) {
+        if (this.specModules && this.specModules.length) {
+          this.recognizeAggImages()
+          return
+        }
+        if (tries >= 20) {
+          this.$message.warning('该类别未配置规格，无法使用AI识别')
+          return
+        }
+        setTimeout(() => this.waitAggSpecReady(tries + 1), 150)
+      },
+      recognizeAggImages() {
+        if (this.aggImageRecognizing || !this.aggImages.length) return
+        const items = this.aggImages.slice()
+        const texts = []
+        this.aggImageRecognizing = true
+        const recognizeNext = index => {
+          if (index >= items.length) return Promise.resolve()
+          return this.getAggCropBase64(items[index]).then(base64 => {
+            if (!base64) throw new Error('图片读取失败，请重试')
+            return recognizeTextFromImage(base64)
+          }).then(res => {
+            if (!res || res.code !== 200) {
+              const message = res && res.data && res.data.message ? res.data.message : '图片识别失败，请重试'
+              throw new Error(message)
+            }
+            const rawText = res.data && typeof res.data.rawText === 'string' ? res.data.rawText : ''
+            if (rawText) texts.push(rawText)
+            return recognizeNext(index + 1)
+          })
+        }
+        recognizeNext(0).then(() => {
+          this.aggImageRecognizing = false
+          if (!texts.length) {
+            this.$message.warning('未识别到图片文字，可调整角度或更换图片')
+            return
+          }
+          const first = this.aggImages.find(item => item.imagePath) || this.aggImages[0] || {}
+          // 识别完成：关闭编辑框，回到识别结果页合并回填
+          this.aggImagePreviewVisible = false
+          this.clearAggCropGesture()
+          this.openSpecRecognize({
+            rawText: texts.join('\n\n'),
+            imagePath: first.imagePath || '',
+            preview: first.preview || ''
+          }, true)
+        }).catch(err => {
+          this.aggImageRecognizing = false
+          this.$message.error(err && err.message ? err.message : '图片识别失败，请重试')
+        })
+      },
+      // 按编辑框裁剪框裁切图片后再送 OCR；编辑框未打开或裁剪范围无效时按整图识别
+      getAggCropBase64(item) {
+        if (!item) return Promise.resolve('')
+        const preview = item.preview || ''
+        const source = preview || getSkuImgUrl(item.imagePath)
+        if (!source) return Promise.resolve('')
+        return this.loadImage(source).then(img => {
+          const width = img.naturalWidth || img.width
+          const height = img.naturalHeight || img.height
+          if (!width || !height) return ''
+          const stageW = this.aggStageW || 0
+          const stageH = this.aggStageH || 0
+          if (!stageW || !stageH) return this.cropAggCanvas(img, 0, 0, width, height)
+          const view = item.view || { scale: 1, x: 0, y: 0 }
+          // 未调整裁剪位置时按整图识别，避免默认裁剪框截掉边缘文字
+          if ((view.scale || 1) === 1 && !view.x && !view.y) {
+            return this.cropAggCanvas(img, 0, 0, width, height)
+          }
+          const base = Math.min(stageW / width, stageH / height)
+          const scale = base * (view.scale || 1)
+          if (!scale) return this.cropAggCanvas(img, 0, 0, width, height)
+          // 图片在舞台中的实际位置：居中后再叠加平移
+          const left = (stageW - width * scale) / 2 + (view.x || 0)
+          const top = (stageH - height * scale) / 2 + (view.y || 0)
+          const frameX = stageW * AGG_CROP_FRAME.left
+          const frameY = stageH * AGG_CROP_FRAME.top
+          const frameW = stageW * AGG_CROP_FRAME.width
+          const frameH = stageH * AGG_CROP_FRAME.height
+          // 裁剪范围与图片边界取交集，超出部分不参与识别
+          const sx = Math.max(0, (frameX - left) / scale)
+          const sy = Math.max(0, (frameY - top) / scale)
+          const ex = Math.min(width, (frameX - left + frameW) / scale)
+          const ey = Math.min(height, (frameY - top + frameH) / scale)
+          if (ex - sx < 8 || ey - sy < 8) return this.cropAggCanvas(img, 0, 0, width, height)
+          return this.cropAggCanvas(img, sx, sy, ex - sx, ey - sy)
+        }).catch(() => '')
+      },
+      // 裁切结果统一限制长边并转 JPEG，白底避免透明区域影响 OCR
+      cropAggCanvas(img, sx, sy, sw, sh) {
+        const scale = Math.min(1, AGG_MAX_OCR_EDGE / Math.max(sw, sh))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(sw * scale))
+        canvas.height = Math.max(1, Math.round(sh * scale))
+        const ctx = canvas.getContext('2d')
+        if (!ctx) return ''
+        ctx.fillStyle = '#fff'
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)
+        return canvas.toDataURL('image/jpeg', 0.9)
+      },
+      loadImage(src) {
+        return new Promise((resolve, reject) => {
+          const img = new Image()
+          img.onload = () => resolve(img)
+          img.onerror = reject
+          img.src = src
+        })
+      },
+      // 识别前统一压缩：长边限制在 2048px 内并转 JPEG
+      normalizeImage(src) {
+        return this.loadImage(src).then(img => {
+          const width = img.naturalWidth || img.width
+          const height = img.naturalHeight || img.height
+          if (!width || !height) return src
+          const scale = Math.min(1, AGG_MAX_OCR_EDGE / Math.max(width, height))
+          const canvas = document.createElement('canvas')
+          canvas.width = Math.max(1, Math.round(width * scale))
+          canvas.height = Math.max(1, Math.round(height * scale))
+          const ctx = canvas.getContext('2d')
+          if (!ctx) return src
+          ctx.fillStyle = '#fff'
+          ctx.fillRect(0, 0, canvas.width, canvas.height)
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+          return canvas.toDataURL('image/jpeg', 0.9)
+        })
+      },
+      // 任意角度旋转：画布按外接矩形扩大并限制长边，白底避免黑角影响 OCR
+      rotateBase64(img, deg) {
+        const width = img.naturalWidth || img.width
+        const height = img.naturalHeight || img.height
+        if (!width || !height) return ''
+        const rad = deg * Math.PI / 180
+        const cos = Math.abs(Math.cos(rad))
+        const sin = Math.abs(Math.sin(rad))
+        const boundWidth = width * cos + height * sin
+        const boundHeight = width * sin + height * cos
+        const scale = Math.min(1, AGG_MAX_OCR_EDGE / Math.max(boundWidth, boundHeight))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(boundWidth * scale))
+        canvas.height = Math.max(1, Math.round(boundHeight * scale))
+        const ctx = canvas.getContext('2d')
+        if (!ctx) return ''
+        ctx.fillStyle = '#fff'
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+        ctx.translate(canvas.width / 2, canvas.height / 2)
+        ctx.rotate(rad)
+        ctx.drawImage(img, -width * scale / 2, -height * scale / 2, width * scale, height * scale)
+        return canvas.toDataURL('image/jpeg', 0.9)
+      },
+      // 旋转后的图片同样要上传，识别结果页保存的是最新图片地址
+      uploadBase64(base64) {
+        const parts = String(base64 || '').split(',')
+        const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/jpeg'
+        const binary = window.atob(parts[1] || '')
+        const bytes = new Uint8Array(binary.length)
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+        const formData = new FormData()
+        formData.append('file', new Blob([bytes], { type: mime }), 'product.jpg')
+        formData.append('biz', 'material')
+        return uploadHttp.post('/systemConfig/upload', formData).then(res => {
+          return res && res.code === 200 && res.data ? res.data : ''
+        })
+      },
+      fileToBase64(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = e => resolve(e.target.result)
+          reader.onerror = reject
+          reader.readAsDataURL(file)
+        })
       },
       /** 保存时价格未填全：选中第一个未填 SKU 并滚动到价格区 */
       focusMergedPriceRow(row) {
@@ -5136,39 +5923,125 @@
     border: 1px solid #91d5ff;
     border-radius: 10px;
   }
-  /* 顶栏独立卡片：识别到的文字（按实际宽度显示，空白够放时并排两张）
+  .agg-file-input {
+    display: none;
+  }
+  /* 识别结果吸顶卡：左侧当前图片 + 右侧识别文字标签
      吸顶悬浮：始终四角圆角，下方属性卡片从卡片下方滚过 */
   .agg-ocr-card {
     position: -webkit-sticky;
     position: sticky;
     top: 8px;
     z-index: 20;
-    display: flex;
-    align-items: flex-end;
-    gap: 10px;
     margin-bottom: 8px;
-    padding: 6px 8px;
+    padding: 8px 10px 10px;
     background: #fff;
     border-radius: 12px;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
   }
-  .agg-ocr-list {
-    flex: 1;
-    min-width: 0;
+  .agg-ocr-head {
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
     gap: 6px;
-    max-height: 24vh;
+  }
+  .agg-ocr-title {
+    display: flex;
+    align-items: center;
+    font-size: 13px;
+    font-weight: 600;
+    color: #1f2023;
+  }
+  .agg-ocr-title::before {
+    content: '';
+    display: block;
+    width: 3px;
+    height: 13px;
+    margin-right: 6px;
+    border-radius: 2px;
+    background: #1890ff;
+  }
+  .agg-ocr-count {
+    font-size: 12px;
+    color: #98a2b3;
+  }
+  /* 图片 + 标签共用一个滚动容器：三列网格，整体滑动
+     图片占第 1 列前 3 行，右侧 2 列显示标签，图片下方按 3 列排列 */
+  .agg-ocr-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: 26px;
+    gap: 6px;
+    max-height: 154px;
+    margin-top: 8px;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .agg-ocr-grid::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+  }
+  /* 图片框：网格第 1 列前 3 行（26×3 + 6×2 = 90px），随标签整体一起滑动 */
+  .agg-ocr-thumb {
+    grid-column: 1;
+    grid-row: span 3;
+    position: relative;
+    width: 100%;
+    height: 90px;
+    border: 1px solid #e3e6eb;
+    border-radius: 10px;
+    background: #f7f9fc;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .agg-ocr-thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .agg-ocr-thumb-empty {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 24px;
+    color: #c7d2e3;
+  }
+  .agg-ocr-thumb-add {
+    position: absolute;
+    right: 3px;
+    bottom: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: rgba(24, 144, 255, 0.92);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1;
+    box-shadow: 0 2px 6px rgba(24, 144, 255, 0.35);
+  }
+  /* 无标签提示：图片右侧跨 2 列显示 */
+  .agg-ocr-empty-tip {
+    grid-column: 2 / span 2;
+    align-self: center;
+    font-size: 12px;
+    line-height: 18px;
+    color: #98a2b3;
   }
   .agg-ocr-item {
-    flex: 0 0 auto;
-    max-width: calc(50% - 3px);
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    height: 26px;
     margin: 0;
-    padding: 4px 8px;
-    font-size: 13px;
-    line-height: 18px;
+    padding: 0 8px;
+    font-size: 11.5px;
+    line-height: 1.2;
     color: #262626;
     text-align: left;
     white-space: nowrap;
@@ -5176,7 +6049,7 @@
     text-overflow: ellipsis;
     background: #f7f9fc;
     border: 1px solid #e6ebf2;
-    border-radius: 8px;
+    border-radius: 6px;
     cursor: pointer;
   }
   .agg-ocr-item:hover {
@@ -6714,41 +7587,522 @@
   }
 }
 /* ===== 识别结果与价格合并页 ===== */
-/* 识别到的文字：左侧原图缩略图（左下角），右侧文字标签自动换行填充 */
-.agg-ocr-thumb {
+/* 图片编辑框：顶部计数/关闭，中部裁剪框，底部角度、缩略图与识别按钮 */
+.agg-image-editor {
+  display: flex;
+  flex-direction: column;
+  background: #0d0f12;
+  color: #fff;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.agg-editor-head {
+  flex: none;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px 0 16px;
+}
+.agg-editor-count {
+  font-size: 13px;
+  letter-spacing: 1.5px;
+  color: rgba(255, 255, 255, 0.9);
+}
+.agg-editor-close {
+  margin-left: auto;
+  padding: 6px;
+  font-size: 18px;
+  color: #fff;
+}
+.agg-editor-hint {
+  flex: none;
+  padding: 0 16px 6px;
+  font-size: 11px;
+  line-height: 16px;
+  color: rgba(255, 255, 255, 0.5);
+}
+.agg-editor-stage {
+  position: relative;
+  height: 52vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #000;
+  touch-action: none;
+  user-select: none;
+}
+.agg-editor-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  transform-origin: center center;
+  will-change: transform;
+}
+.agg-editor-loading {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.7);
+}
+/* 固定裁剪框：框外压暗，九宫格 + 四角手柄 */
+.agg-editor-crop {
+  position: absolute;
+  left: 15%;
+  right: 15%;
+  top: 11%;
+  bottom: 11%;
+  border: 1.5px solid #4da3ff;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.52);
+  pointer-events: none;
+}
+.agg-editor-crop-line {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.3);
+}
+.agg-editor-crop-line.is-v {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+.agg-editor-crop-line.is-h {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+.agg-editor-crop-corner {
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  border: 0 solid #4da3ff;
+}
+.agg-editor-crop-corner.is-tl {
+  left: -2px;
+  top: -2px;
+  border-left-width: 3px;
+  border-top-width: 3px;
+}
+.agg-editor-crop-corner.is-tr {
+  right: -2px;
+  top: -2px;
+  border-right-width: 3px;
+  border-top-width: 3px;
+}
+.agg-editor-crop-corner.is-bl {
+  left: -2px;
+  bottom: -2px;
+  border-left-width: 3px;
+  border-bottom-width: 3px;
+}
+.agg-editor-crop-corner.is-br {
+  right: -2px;
+  bottom: -2px;
+  border-right-width: 3px;
+  border-bottom-width: 3px;
+}
+.agg-editor-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.agg-editor-arrow.is-left {
+  left: 10px;
+}
+.agg-editor-arrow.is-right {
+  right: 10px;
+}
+/* 底部缩略图条：多图切换，末尾＋继续添加 */
+.agg-editor-thumbs {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px 6px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.agg-editor-thumbs::-webkit-scrollbar {
+  display: none;
+}
+.agg-editor-thumb {
   position: relative;
   flex: none;
-  /* 左下角方形预览：边长 = 两行文字标签的高度（28×2 + 6 = 62px） */
-  width: 62px;
-  height: 62px;
-  border: 1px solid #e3e6eb;
-  border-radius: 8px;
-  background: #fff;
+  width: 54px;
+  height: 54px;
+  border: 2px solid transparent;
+  border-radius: 7px;
   overflow: hidden;
-  cursor: zoom-in;
+  opacity: 0.68;
+  cursor: pointer;
 }
-.agg-ocr-thumb:active {
-  opacity: 0.85;
+.agg-editor-thumb.is-active {
+  border-color: #1890ff;
+  opacity: 1;
 }
-.agg-ocr-thumb img {
+.agg-editor-thumb img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.agg-ocr-thumb-zoom {
+/* 缩略图右上角删除按钮：点击直接删除该图片，不触发选中 */
+.agg-editor-thumb-del {
   position: absolute;
-  right: 3px;
-  bottom: 3px;
+  top: 2px;
+  right: 2px;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 16px;
   height: 16px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.45);
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
   color: #fff;
   font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+}
+.agg-editor-thumb-del:hover {
+  background: #ff4d4f;
+  border-color: #ff4d4f;
+}
+.agg-editor-thumb-del .anticon {
+  font-size: 9px;
+}
+.agg-editor-add {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 54px;
+  height: 54px;
+  border: 1px dashed rgba(255, 255, 255, 0.35);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 10px;
+  cursor: pointer;
+}
+.agg-editor-add .anticon {
+  font-size: 16px;
+  color: #4da3ff;
+}
+.agg-editor-tip {
+  flex: none;
+  padding: 0 16px 2px;
+  font-size: 11px;
+  line-height: 16px;
+  color: rgba(255, 255, 255, 0.45);
+}
+.agg-editor-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 14px;
+}
+.agg-editor-reset {
+  width: 76px;
+  height: 44px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 22px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 14px;
+  cursor: pointer;
+}
+.agg-editor-recognize {
+  flex: 1;
+  height: 44px;
+  border: 0;
+  border-radius: 22px;
+  background: #1890ff;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 3px;
+  box-shadow: 0 6px 16px rgba(24, 144, 255, 0.35);
+  cursor: pointer;
+}
+.agg-editor-recognize[disabled] {
+  opacity: 0.55;
+  cursor: default;
+}
+/* 图片来源选择：底部弹层（相册多选 / 拍照） */
+.agg-picker-wrap {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.agg-picker-wrap .ant-modal {
+  top: 0;
+  margin: 0;
+  padding-bottom: 0;
+  width: 100%;
+  max-width: 520px;
+}
+.agg-picker-wrap .ant-modal-content {
+  border-radius: 18px 18px 0 0;
+}
+.agg-picker-wrap .ant-modal-body {
+  padding: 14px 14px 16px;
+}
+.agg-picker-head {
+  display: flex;
+  align-items: center;
+}
+.agg-picker-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1f2023;
+}
+.agg-picker-close {
+  margin-left: auto;
+  padding: 4px;
+  font-size: 17px;
+  color: #98a2b3;
+}
+.agg-picker-tip {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 17px;
+  color: #98a2b3;
+}
+.agg-picker-grid {
+  display: flex;
+  gap: 12px;
+  margin-top: 12px;
+}
+.agg-picker-tile {
+  flex: 1;
+  height: 96px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 1px dashed #c7d2e3;
+  border-radius: 12px;
+  background: #f7f9fc;
+  font-size: 13px;
+  color: #445064;
+  cursor: pointer;
+}
+.agg-picker-ico {
+  font-size: 22px;
+  color: #1890ff;
+}
+.agg-picker-sub {
+  font-size: 11px;
+  color: #98a2b3;
+}
+.agg-picker-cancel {
+  width: 100%;
+  height: 44px;
+  margin-top: 12px;
+  border: 1px solid #e5e8ee;
+  border-radius: 22px;
+  background: #fff;
+  color: #595959;
+  font-size: 15px;
+  cursor: pointer;
+}
+/* 属性选择弹层：手机端底部弹起，桌面端居中 */
+@media (max-width: 767px) {
+  /* 底部弹起：只调整弹层位置，不覆盖 a-modal 的显示/隐藏开关，避免关闭后残留透明层 */
+  .agg-attr-modal-wrap .ant-modal {
+    top: auto;
+    bottom: 0;
+    margin: 0 auto;
+    padding-bottom: 0;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  .agg-attr-modal-wrap .ant-modal-content {
+    border-radius: 18px 18px 0 0;
+  }
+}
+.agg-attr-modal-wrap .ant-modal-body {
+  padding: 14px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+}
+.agg-attr-sheet {
+  color: #1f2023;
+}
+.agg-attr-head {
+  display: flex;
+  align-items: center;
+}
+.agg-attr-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1f2023;
+}
+.agg-attr-close {
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #98a2b3;
+  font-size: 18px;
+  cursor: pointer;
+}
+.agg-attr-tip {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 17px;
+  color: #98a2b3;
+}
+.agg-attr-block {
+  margin-top: 14px;
+}
+.agg-attr-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #4a5160;
+}
+.agg-attr-req {
+  color: #f5222d;
+  margin-left: 2px;
+}
+.agg-attr-block .ant-select {
+  margin-top: 7px;
+}
+.agg-attr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.agg-attr-chip {
+  height: 32px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid #e3e6eb;
+  border-radius: 16px;
+  background: #fff;
+  font-size: 13px;
+  color: #445064;
+  cursor: pointer;
+  user-select: none;
+}
+.agg-attr-chip.is-on {
+  border-color: #91d5ff;
+  background: #e6f7ff;
+  color: #1890ff;
+}
+.agg-attr-chip-tick {
+  font-size: 11px;
+}
+.agg-attr-hint {
+  margin-top: 10px;
+  font-size: 11px;
+  line-height: 16px;
+  color: #98a2b3;
+}
+.agg-attr-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+.agg-attr-cancel {
+  width: 104px;
+  height: 46px;
+  border: 1px solid #e5e8ee;
+  border-radius: 23px;
+  background: #fff;
+  color: #595959;
+  font-size: 15px;
+  cursor: pointer;
+}
+.agg-attr-confirm {
+  flex: 1;
+  height: 46px;
+  border: 0;
+  border-radius: 23px;
+  background: #1890ff;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 2px;
+  box-shadow: 0 8px 20px rgba(24, 144, 255, 0.32);
+  cursor: pointer;
+}
+.agg-attr-confirm[disabled] {
+  background: #b9d5f7;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+/* 角度刻度尺：左右拖动微调，黄色游标指示当前角度 */
+.agg-image-angle {
+  flex: none;
+  position: relative;
+  height: 46px;
+  margin: 8px 12px 12px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.94);
+  border-radius: 10px;
+  touch-action: none;
+  user-select: none;
+  cursor: ew-resize;
+}
+.agg-image-angle-ruler {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+  pointer-events: none;
+}
+.agg-image-angle-tick {
+  position: absolute;
+  top: 50%;
+  width: 1px;
+  height: 10px;
+  margin-top: -3px;
+  background: #c9d0db;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.agg-image-angle-tick.is-major {
+  height: 18px;
+  margin-top: -7px;
+  background: #98a1b0;
+}
+.agg-image-angle-cursor {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  margin-left: -1px;
+  background: #f5b301;
+  pointer-events: none;
+}
+.agg-image-angle-value {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding-left: 6px;
+  font-size: 11px;
+  color: #5b6678;
+  background: rgba(255, 255, 255, 0.92);
+  pointer-events: none;
 }
 /* 规格值列表下方：添加规格值虚线按钮 */
 .agg-spec-add-btn {
@@ -6843,30 +8197,16 @@
   font-size: 13px;
   font-weight: 500;
 }
-/* 识别原图大图预览：全屏遮罩，点任意位置关闭 */
-.agg-image-lightbox {
-  position: fixed;
-  left: 0;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 1400;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
+/* 识别原图查看弹层：透明内容区，遮罩深色 */
+.agg-lightbox-wrap .ant-modal-mask {
   background: rgba(0, 0, 0, 0.9);
 }
-.agg-image-lightbox-img {
-  max-width: 86vw;
-  max-height: 76vh;
-  border-radius: 10px;
-  background: #fff;
-  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.5);
+.agg-lightbox-wrap .ant-modal-content {
+  background: transparent;
+  box-shadow: none;
 }
-.agg-image-lightbox-hint {
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.65);
+.agg-lightbox-wrap .ant-modal-body {
+  padding: 0;
+  background: transparent;
 }
 </style>

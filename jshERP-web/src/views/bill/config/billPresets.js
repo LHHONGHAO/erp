@@ -211,8 +211,61 @@ export const PURCHASE_ORDER_MOBILE_BILL = Object.assign({}, PURCHASE_ORDER_BILL,
   }
 })
 
-export const PURCHASE_APPLY_MOBILE_BILL = Object.assign({}, PURCHASE_APPLY_BILL, {
-  key: 'purchaseApply',
+/** 采购入库（标准单据配置） */
+export const PURCHASE_IN_BILL = createBill({
+  title: '采购入库',
+  prefixNo: 'CGRK',
+  type: '入库',
+  subType: '采购',
+  partner: 'supplier',
+  partnerLabel: '供应商',
+  showHeaderDepot: true,
+  showPayType: false,
+  collectPayment: false,
+  // 采购按商品进货价计价
+  priceField: 'purchaseDecimal',
+  totalPriceSign: -1,
+  tableKey: 'bill_purchase_in_detail',
+  buildColumns: buildDetailColumns,
+  defaultColumns: DETAIL_DEFAULT_COLUMNS,
+  mergeSameSkuOnSelect: true,
+  printBillType: '采购入库'
+})
+
+/**
+ * 手机端标准单据添加页：采购入库
+ * 由请购单报表「订单入库」进入，带入未采购明细
+ */
+export const PURCHASE_IN_MOBILE_BILL = Object.assign({}, PURCHASE_IN_BILL, {
+  key: 'purchaseIn',
+  partnerPlaceholder: '请选择供应商',
+  partnerSearchPlaceholder: '请输入供应商名称搜索',
+  partnerEmptyText: '暂无供应商',
+  partnerAdd: 'vendor',
+  payTypeDefault: '',
+  payOptions: [],
+  amountLabel: '采购金额',
+  primaryText: '保存',
+  showHold: true,
+  printReceipt: false,
+  saveSuccessText: '采购入库单保存成功：',
+  // 保存后停留在本页，由外层容器切回报表
+  afterSave: 'stay',
+  i18n: {
+    'en-US': {
+      title: 'Purchase Inbound',
+      partnerLabel: 'Supplier',
+      partnerPlaceholder: 'Select supplier',
+      partnerSearchPlaceholder: 'Search by supplier name',
+      partnerEmptyText: 'No suppliers',
+      amountLabel: 'Purchase amount',
+      primaryText: 'Save',
+      saveSuccessText: 'Purchase inbound saved: '
+    }
+  }
+})
+
+export const PURCHASE_APPLY_MOBILE_BILL = Object.assign({}, PURCHASE_APPLY_BILL, {  key: 'purchaseApply',
   partnerPlaceholder: '请选择供应商',
   partnerSearchPlaceholder: '请输入供应商名称搜索',
   partnerEmptyText: '暂无供应商',

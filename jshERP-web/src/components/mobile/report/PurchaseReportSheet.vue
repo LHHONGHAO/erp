@@ -34,8 +34,8 @@
       <div class="pr-bill__head">
         <span class="pr-bill__number">{{ bill.number }}</span>
         <span class="pr-bill__time">{{ bill.operTime }}</span>
-        <span class="pr-bill__supplier">{{ bill.organName || '未指定供应商' }}</span>
-        <span class="pr-bill__status" :class="'pr-bill__status--' + bill.status">{{ statusText(bill.status) }}</span>
+        <span class="pr-bill__supplier"><i>供应商：</i>{{ bill.organName || '-' }}</span>
+        <span v-if="String(bill.status) !== '0'" class="pr-bill__status" :class="'pr-bill__status--' + bill.status">{{ statusText(bill.status) }}</span>
       </div>
     </template>
 
@@ -74,10 +74,14 @@
       </div>
     </template>
 
-    <!-- 单据操作：生成采购单 -->
+    <!-- 单据操作：订单入库 / 生成采购单 -->
     <template #bill-actions="{ bill }">
       <div class="pr-bill__actions">
         <span class="pr-bill__foot">开单：{{ bill.userName || '-' }}</span>
+        <a-button
+          size="small"
+          :disabled="bill.pendingQty <= 0"
+          @click="generateInbound(bill)">订单入库</a-button>
         <a-button
           size="small"
           type="primary"
@@ -95,12 +99,12 @@
   import { getMpListShort } from '@/utils/util'
   import MobileReportSheet from '@/components/mobile/report/MobileReportSheet'
   import MobileProductCard from '@/components/mobile/MobileProductCard'
-  import { savePurchaseOrderPrefill } from '@/components/mobile/bill/utils/billPrefill'
+  import { savePurchaseOrderPrefill, savePurchaseInPrefill } from '@/components/mobile/bill/utils/billPrefill'
 
   /**
    * 采购订单报表（手机端）
-   * 数据源：已审核/部分采购的请购单，按请购单汇总商品与数量；
-   * 操作：把请购单中尚未采购的明细带入标准采购订单开单页。
+   * 数据源：未审核/已审核/部分采购的请购单，按请购单汇总商品与数量；
+   * 操作：把请购单中尚未采购的明细带入采购订单开单页或采购入库开单页。
    */
   export default {
     name: 'PurchaseReportSheet',
@@ -116,7 +120,8 @@
           search: JSON.stringify({
             type: '其它',
             subType: '请购单',
-            status: '1,3',
+            // 请购单实际保存为未审核(0)，需与已审核(1)、部分采购(3)一起加载，否则列表为空
+            status: '0,1,3',
             beginTime: params.beginTime,
             endTime: params.endTime
           }),
@@ -172,6 +177,14 @@
           return sum + Math.max(0, (Number(row.operNumber) || 0) - (Number(row.finishNumber) || 0))
         }, 0)
       },
+      // 尚未采购的明细：数量取 请购数量 - 已采购数量
+      pendingItems(bill) {
+        return (bill.items || [])
+          .filter(item => (Number(item.operNumber) || 0) > (Number(item.finishNumber) || 0))
+          .map(item => Object.assign({}, item, {
+            operNumber: (Number(item.operNumber) || 0) - (Number(item.finishNumber) || 0)
+          }))
+      },
       // 生成采购单：只带入尚未采购的数量，写入预填数据后切换到标准开单页
       generateOrder(bill) {
         if (!bill) return
@@ -179,11 +192,7 @@
           this.$message.warning('该请购单已全部采购')
           return
         }
-        const items = bill.items
-          .filter(item => (Number(item.operNumber) || 0) > (Number(item.finishNumber) || 0))
-          .map(item => Object.assign({}, item, {
-            operNumber: (Number(item.operNumber) || 0) - (Number(item.finishNumber) || 0)
-          }))
+        const items = this.pendingItems(bill)
         if (!items.length) {
           this.$message.warning('该请购单已全部采购')
           return
@@ -195,6 +204,26 @@
           items: items
         })
         this.$emit('generate', { bill: bill, items: items })
+      },
+      // 订单入库：把尚未采购的明细带入采购入库开单页
+      generateInbound(bill) {
+        if (!bill) return
+        if (bill.pendingQty <= 0) {
+          this.$message.warning('该请购单已无待入库数量')
+          return
+        }
+        const items = this.pendingItems(bill)
+        if (!items.length) {
+          this.$message.warning('该请购单已无待入库数量')
+          return
+        }
+        savePurchaseInPrefill({
+          applyNumber: bill.number,
+          organId: bill.organId,
+          organName: bill.organName,
+          items: items
+        })
+        this.$emit('inbound', { bill: bill, items: items })
       },
       qty(value) {
         return String(Number(value) || 0)
@@ -253,6 +282,12 @@
   font-size: 12px;
   font-weight: 600;
   color: #1890ff;
+}
+.pr-bill__supplier i {
+  font-style: normal;
+  font-weight: 400;
+  color: #999;
+  margin-right: 1px;
 }
 .pr-bill__status {
   padding: 0 6px;

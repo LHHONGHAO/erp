@@ -6,6 +6,7 @@
  */
 const PURCHASE_APPLY_KEY = 'jsh.purchaseApply.prefill'
 const PURCHASE_ORDER_KEY = 'jsh.purchaseOrder.prefill'
+const PURCHASE_IN_KEY = 'jsh.purchaseIn.prefill'
 
 function writeList (key, list) {
   try {
@@ -52,6 +53,28 @@ export function takePurchaseOrderPrefill () {
     const raw = window.sessionStorage.getItem(PURCHASE_ORDER_KEY)
     if (!raw) return null
     window.sessionStorage.removeItem(PURCHASE_ORDER_KEY)
+    const data = JSON.parse(raw)
+    return data && typeof data === 'object' ? data : null
+  } catch (e) {
+    return null
+  }
+}
+
+/** 写入采购入库预填数据（请购单直接入库时调用） */
+export function savePurchaseInPrefill (payload) {
+  try {
+    window.sessionStorage.setItem(PURCHASE_IN_KEY, JSON.stringify(payload || {}))
+  } catch (e) {
+    // 隐私模式/存储被禁用时忽略
+  }
+}
+
+/** 取出并清空采购入库预填数据（采购入库开单页调用） */
+export function takePurchaseInPrefill () {
+  try {
+    const raw = window.sessionStorage.getItem(PURCHASE_IN_KEY)
+    if (!raw) return null
+    window.sessionStorage.removeItem(PURCHASE_IN_KEY)
     const data = JSON.parse(raw)
     return data && typeof data === 'object' ? data : null
   } catch (e) {

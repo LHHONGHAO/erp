@@ -1,10 +1,11 @@
 <template>
   <div>
-    <!-- 手机端：采购订单报表（加载请购单数据，可生成采购单） -->
+    <!-- 手机端：采购订单报表（加载请购单数据，可生成采购单或直接入库） -->
     <purchase-report-sheet
-      v-if="mobileMode && !createMode"
+      v-if="mobileMode && !createMode && !inboundMode"
       :visible="true"
       @generate="createMode = true"
+      @inbound="inboundMode = true"
       @close="onCloseReport" />
     <!-- 手机端：标准采购订单开单页（由请购单报表带入） -->
     <mobile-bill-order-page
@@ -14,6 +15,14 @@
       :theme="mobileBill.theme"
       @saved="onPurchaseOrderSaved"
       @close="createMode = false" />
+    <!-- 手机端：采购入库开单页（由请购单报表带入） -->
+    <mobile-bill-order-page
+      v-else-if="mobileMode && inboundMode"
+      :bill="mobileInboundBill"
+      :locale="mobileInboundBill.locale"
+      :theme="mobileInboundBill.theme"
+      @saved="onPurchaseInSaved"
+      @close="inboundMode = false" />
     <!-- 电脑端：保留原采购订单列表能力 -->
     <a-row v-else :gutter="24">
     <a-col :md="24">
@@ -213,7 +222,7 @@
   import { BillListMixin } from './mixins/BillListMixin'
   import { MobileBillOrderPage } from '@/components/mobile/bill'
   import PurchaseReportSheet from '@/components/mobile/report/PurchaseReportSheet'
-  import { PURCHASE_ORDER_MOBILE_BILL } from './config/billPresets'
+  import { PURCHASE_ORDER_MOBILE_BILL, PURCHASE_IN_MOBILE_BILL } from './config/billPresets'
   import JEllipsis from '@/components/jeecg/JEllipsis'
   import JDate from '@/components/jeecg/JDate'
   import DataTable from '@/components/DataTable'
@@ -256,10 +265,13 @@
         prefixNo: 'CGDD',
         // 手机端标准采购订单开单页业务配置
         mobileBill: PURCHASE_ORDER_MOBILE_BILL,
+        // 手机端采购入库开单页业务配置（请购单直接入库）
+        mobileInboundBill: PURCHASE_IN_MOBILE_BILL,
         // 是否手机宽度（<=768px 视为手机端）；避免与列表 mixin 的 isMobile() 方法重名
         mobileMode: window.matchMedia('(max-width: 768px)').matches,
-        // 手机端：报表页 / 由请购单生成的采购单开单页
+        // 手机端：报表页 / 由请购单生成的采购单开单页 / 采购入库开单页
         createMode: false,
+        inboundMode: false,
         urlPath: '/bill/purchase_order',
         labelCol: {
           span: 5
@@ -350,6 +362,10 @@
       // 采购单保存后回到请购单报表并重新加载
       onPurchaseOrderSaved () {
         this.createMode = false
+      },
+      // 采购入库单保存后回到请购单报表并重新加载
+      onPurchaseInSaved () {
+        this.inboundMode = false
       },
       // 关闭手机端报表：返回上一页
       onCloseReport () {

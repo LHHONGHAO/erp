@@ -311,8 +311,8 @@
                   <div class="price-setting-top-bar-left">
                     <span class="price-setting-title"><span class="required-mark">*</span> 价格设置</span>
                     <span class="progress-label">价格填写进度</span>
-                    <a-progress class="progress-bar" :percent="priceFillProgress" :strokeWidth="6" strokeColor="#16a34a" :showInfo="false" />
-                    <span class="progress-percent">{{ priceFillProgress }}%</span>
+                    <a-progress class="progress-bar" :percent="priceFillSnapshot.percent" :strokeWidth="6" strokeColor="#16a34a" :showInfo="false" />
+                    <span class="progress-percent">{{ priceFillSnapshot.percent }}%</span>
                   </div>
                 </div>
                 <!-- 批量设置工具栏 -->
@@ -502,21 +502,17 @@
       <a-spin :spinning="specAggregateLoading">
         <!-- 顶栏独立卡片：识别到的文字，左侧原图缩略图，右侧文字标签自动换行填充 -->
         <div v-if="specAggregateResult && allOcrTags.length" class="agg-ocr-card">
-          <div class="agg-ocr-body">
-            <div v-if="specAggregateResult.imagePath" class="agg-ocr-thumb" title="点击查看大图" @click="openAggImagePreview">
-              <img :src="getSkuImgUrl(specAggregateResult.imagePath)" alt="" />
-              <span class="agg-ocr-thumb-zoom"><a-icon type="zoom-in" /></span>
-            </div>
-            <div class="agg-ocr-list">
-              <a-tag v-for="(tag, tIndex) in ocrTagList" :key="'ocr-' + tIndex" class="agg-ocr-item"
-                     :title="formatOcrCardTag(tag)" @click="fillFocusedInput(tag)">{{ formatOcrCardTag(tag) }}</a-tag>
-            </div>
+          <div v-if="specAggregateResult.imagePath" class="agg-ocr-thumb" title="点击查看大图" @click="openAggImagePreview">
+            <img :src="getSkuImgUrl(specAggregateResult.imagePath)" alt="" />
+            <span class="agg-ocr-thumb-zoom"><a-icon type="zoom-in" /></span>
+          </div>
+          <div class="agg-ocr-list">
+            <a-tag v-for="(tag, tIndex) in ocrTagList" :key="'ocr-' + tIndex" class="agg-ocr-item"
+                   :title="formatOcrCardTag(tag)" @click="fillFocusedInput(tag)">{{ formatOcrCardTag(tag) }}</a-tag>
           </div>
         </div>
         <div v-if="specAggregateResult" class="agg-sheet-card">
-          <div class="agg-section-head">
-            <a-divider orientation="left" style="margin:8px 0 6px;font-size:13px;flex:1">商品基础属性</a-divider>
-          </div>
+          <a-divider orientation="left" style="margin:8px 0 6px;font-size:13px">商品基础属性</a-divider>
           <div class="agg-props">
             <div v-for="prop in aggBindableProps" :key="prop.field" class="agg-prop-row">
               <span class="agg-prop-name">{{ prop.label }}：</span>
@@ -540,9 +536,7 @@
           <template v-for="group in specImageGroups">
             <a-divider :key="'spec-' + group.index" orientation="left" style="margin:8px 0 6px;font-size:13px">规格值</a-divider>
             <div v-for="(dim, dIndex) in group.dimensions" :key="group.index + '-' + dIndex" class="agg-dim">
-              <div class="agg-dim-name">
-                <span class="agg-dim-title">规格{{ dIndex + 1 }}</span>
-              </div>
+              <div class="agg-dim-title">规格{{ dIndex + 1 }}</div>
               <div class="agg-values">
                 <div class="agg-value">
                   <div v-if="!(dim.childNames || []).length" class="agg-value-row">
@@ -608,7 +602,6 @@
               </div>
             </div>
           </template>
-          <!-- 价格设置已合并到本页：已设置规格商品 + 价格信息 + 填写进度，说明见下方价格卡片 -->
         </div>
         <!-- 合并页：已设置规格商品与价格信息（原「价格设置」弹层内容） -->
         <div v-if="specAggregateResult" class="agg-sheet-card agg-price-sheet" data-kb-overlay="off">
@@ -825,8 +818,8 @@
         <div v-else class="sheet-choice-empty">{{ sheetComboRows.length ? '请选择商品卡片' : '暂无 SKU，请先设置规格' }}</div>
         <div class="price-fill-foot">
           <div class="price-fill-progress">
-            <a-progress class="price-fill-bar" :percent="priceFillStat.percent" :strokeWidth="6" strokeColor="#16a34a" :showInfo="false" />
-            <span class="price-fill-text">已填 {{ priceFillStat.filled }}/{{ priceFillStat.total }}</span>
+            <a-progress class="price-fill-bar" :percent="priceFillSnapshot.percent" :strokeWidth="6" strokeColor="#16a34a" :showInfo="false" />
+            <span class="price-fill-text">已填 {{ priceFillSnapshot.filled }}/{{ priceFillSnapshot.total }}</span>
           </div>
           <a-button size="small" class="price-fill-batch-btn" :disabled="!sheetSelectedRows.length"
                     @click="batchSetSheetPrices">批量设置</a-button>
@@ -1336,26 +1329,9 @@
         }
         return ordered.map(item => item.text)
       },
-      priceFillProgress() {
-        return this.priceFillStat.percent
-      },
-      /** 价格填写进度：仅在打开价格页、点击批量设置后重新统计，输入过程中不实时变化 */
-      priceFillStat() {
-        return this.priceFillSnapshot
-      },
-      /** 合并页价格填写进度：按全部待填 SKU 实时统计，进货价与零售价都填写才算完成 */
+      /** 合并页价格填写进度：按全部待填 SKU 实时统计 */
       aggPriceFillStat() {
-        let rows = this.meTable.dataSource || []
-        let filled = 0
-        for (let i = 0; i < rows.length; i++) {
-          if (rows[i] && this.isSheetPriceFilled(rows[i])) filled++
-        }
-        let total = rows.length
-        return {
-          filled: filled,
-          total: total,
-          percent: total ? Math.round(filled / total * 100) : 0
-        }
+        return this.computePriceFillStat()
       },
       selectedFilterCount() {
         let total = 0
@@ -3775,19 +3751,23 @@
         this.sheetActiveRows = rows.length ? [rows[0]] : []
         this.refreshPriceFillStat()
       },
-      /** 重新统计价格填写进度（打开价格页、点击批量设置时调用） */
-      refreshPriceFillStat() {
+      /** 统计价格填写进度：进货价与零售价都填写才算完成 */
+      computePriceFillStat() {
         let rows = this.meTable.dataSource || []
         let filled = 0
         for (let i = 0; i < rows.length; i++) {
           if (rows[i] && this.isSheetPriceFilled(rows[i])) filled++
         }
         let total = rows.length
-        this.priceFillSnapshot = {
+        return {
           filled: filled,
           total: total,
           percent: total ? Math.round(filled / total * 100) : 0
         }
+      },
+      /** 重新统计价格填写进度（打开价格页、点击批量设置时调用） */
+      refreshPriceFillStat() {
+        this.priceFillSnapshot = this.computePriceFillStat()
       },
       /** 常用规格值默认关闭，仅显式开启后展示卡片 */
       isSheetCommonOff(mIndex) {
@@ -5070,11 +5050,6 @@
     font-size: 13px;
     color: #262626;
   }
-  .agg-section-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
   .agg-row-close {
     margin-left: 4px;
     padding: 2px;
@@ -5082,8 +5057,9 @@
     cursor: pointer;
   }
   .agg-dim-title {
-    margin-right: 4px;
+    margin-bottom: 4px;
     font-size: 12px;
+    font-weight: 500;
     color: #8c8c8c;
   }
   .agg-prop-row {
@@ -5167,6 +5143,9 @@
     position: sticky;
     top: 8px;
     z-index: 20;
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
     margin-bottom: 8px;
     padding: 6px 8px;
     background: #fff;
@@ -5174,6 +5153,8 @@
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
   }
   .agg-ocr-list {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
@@ -5203,43 +5184,8 @@
     background: #e6f7ff;
     border-color: #91d5ff;
   }
-  /* 弹层最下方：价格设置卡片 */
-  .agg-price-card {
-    margin-top: 8px;
-    padding: 8px 10px;
-    background: #fafbfc;
-    border: 1px solid #e8e8e8;
-    border-radius: 8px;
-  }
-  .agg-price-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 6px;
-  }
-  .agg-price-title {
-    font-size: 13px;
-    font-weight: 600;
-    color: #262626;
-  }
-  .agg-price-star {
-    margin-right: 2px;
-    color: #f5222d;
-  }
-  .agg-price-tip {
-    font-size: 12px;
-    color: #8c8c8c;
-  }
   .agg-dim {
     margin-bottom: 8px;
-  }
-  .agg-dim-name {
-    display: flex;
-    align-items: center;
-    font-size: 13px;
-    font-weight: 500;
-    color: #262626;
-    margin-bottom: 4px;
   }
   .agg-values {
     display: flex;
@@ -6769,15 +6715,6 @@
 }
 /* ===== 识别结果与价格合并页 ===== */
 /* 识别到的文字：左侧原图缩略图（左下角），右侧文字标签自动换行填充 */
-.agg-ocr-body {
-  display: flex;
-  align-items: flex-end;
-  gap: 10px;
-}
-.agg-ocr-body .agg-ocr-list {
-  flex: 1;
-  min-width: 0;
-}
 .agg-ocr-thumb {
   position: relative;
   flex: none;

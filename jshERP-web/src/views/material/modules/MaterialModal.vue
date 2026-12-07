@@ -931,7 +931,9 @@
       // 内联模式：表单直接铺在页面中，不再以弹层形式出现
       inline: { type: Boolean, default: false },
       // 直接编辑模式：不渲染标准编辑表单，只加载“编辑商品”价格页
-      directPriceEdit: { type: Boolean, default: false }
+      directPriceEdit: { type: Boolean, default: false },
+      // 商品AI添加模式：识别结果页关闭即放弃本次录入，需清空数据与本地草稿
+      aiMode: { type: Boolean, default: false }
     },
     components: {
       BatchSetPriceModal,
@@ -3325,6 +3327,21 @@
         this.aggSaveHint = ''
         this.aggSaveHintError = false
         this.aggImagePreviewVisible = false
+        // 商品AI添加：关闭识别结果页表示放弃本次识别，需清空页面数据与本地草稿，
+        // 否则再次打开识别页时会恢复上一次识别/回填的数据
+        if (this.aiMode) {
+          this.clearDraft()
+          this.specAggregateResult = null
+          this.baseAutoFillMap = {}
+          this.baseOcrRawMap = {}
+          this.aggSpecApplied = false
+          this.aggManuallyEditedFields = {}
+          this.specModules = []
+          this.skuColumnSignature = null
+          this.specValueSuggestionCache = {}
+          // 交由 AI 添加页销毁承载表单，停止草稿定时保存，下次识别重新初始化
+          this.$emit('close')
+        }
       },
       /** 识别结果页底部保存提示（弹层内可见，避免提示被弹层遮挡） */
       showAggSaveHint(text, isError) {

@@ -441,6 +441,8 @@
           form.action = 'add'
           form.disableSubmit = false
           form.showOkFlag = true
+          // 先清掉上一次遗留的本地草稿，避免重新识别时回填旧数据
+          if (form.clearDraft) form.clearDraft()
           form.add()
           if (form.applyPresetCategory) form.applyPresetCategory(this.categoryId, this.resolveCategoryUnit(this.categoryId))
           this.$nextTick(() => this.waitSpecReadyAndRecognize(image, 0))

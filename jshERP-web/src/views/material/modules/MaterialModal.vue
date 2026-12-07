@@ -504,7 +504,7 @@
         <div v-if="specAggregateResult && allOcrTags.length" class="agg-ocr-card">
           <div class="agg-ocr-body">
             <div v-if="specAggregateResult.imagePath" class="agg-ocr-thumb" title="点击查看大图" @click="openAggImagePreview">
-              <img :src="getSkuImgUrl(specAggregateResult.imagePath)" alt="" />
+              <img :src="getSkuThumbUrl(specAggregateResult.imagePath)" alt="" />
               <span class="agg-ocr-thumb-zoom"><a-icon type="zoom-in" /></span>
             </div>
             <div class="agg-ocr-list">
@@ -674,11 +674,21 @@
         </div>
       </a-spin>
     </a-modal>
-    <!-- 识别原图大图预览：点击任意位置关闭 -->
-    <div v-if="aggImagePreviewVisible" class="agg-image-lightbox" @click="closeAggImagePreview">
-      <img class="agg-image-lightbox-img" :src="getSkuImgUrl(specAggregateResult && specAggregateResult.imagePath)" alt="" />
-      <div class="agg-image-lightbox-hint">点击任意位置关闭</div>
-    </div>
+    <!-- 识别原图大图预览：用弹层渲染到 body，避免 AI 内联表单的隐藏容器导致预览不可见；点击任意位置关闭 -->
+    <a-modal
+      :visible="aggImagePreviewVisible"
+      :footer="null"
+      :closable="false"
+      :zIndex="1400"
+      :width="isMobileView ? '100%' : 760"
+      wrapClassName="agg-image-preview-modal"
+      :bodyStyle="{ padding: 0 }"
+      @cancel="closeAggImagePreview">
+      <div class="agg-image-lightbox" @click="closeAggImagePreview">
+        <img class="agg-image-lightbox-img" :src="getSkuImgUrl(specAggregateResult && specAggregateResult.imagePath)" alt="" />
+        <div class="agg-image-lightbox-hint">点击任意位置关闭</div>
+      </div>
+    </a-modal>
     <!-- 价格设置弹层：规格设置 + 价格信息，保存后写入商品 -->
     <a-modal
       :visible="priceSheetVisible"
@@ -908,7 +918,7 @@
   import JEditableTable from '@/components/jeecg/JEditableTable'
   import MobileProductCard from '@/components/mobile/MobileProductCard'
   import CropImageModal from '@/components/mobile/CropImageModal'
-  import { getSkuImgUrl } from '@/views/material/utils/materialDisplay'
+  import { getSkuImgUrl, getSkuThumbUrl } from '@/views/material/utils/materialDisplay'
   import { buildGoodsCardModel } from '@/views/material/utils/goodsCardModel'
   import { FormTypes, getRefPromise, VALIDATE_NO_PASSED, validateFormAndTables } from '@/utils/JEditableTableUtil'
   import { changeNameToPinYin, checkMaterial, checkMaterialCode, checkSkuBarCodes, getMaterialAttributeNameList, getMaterialCategorySpecValues, deleteMaterialCategorySpecValue, getMaxBarCode, queryMaterialCategoryTreeList, getDepotList, findBySelectSup } from '@/api/api'
@@ -1550,6 +1560,7 @@
     methods: {
       // 模板里直接调用，必须挂到实例上（import 的函数不会自动出现在模板作用域）
       getSkuImgUrl,
+      getSkuThumbUrl,
       // 识别结果弹层：按打开瞬间的可视高度固定高度，软键盘弹起时页面不再重排、底栏不被顶起
       freezeSheetHeight() {
         if (!this.isMobileView) return
@@ -6924,6 +6935,18 @@
   font-weight: 500;
 }
 /* 识别原图大图预览：全屏遮罩，点任意位置关闭 */
+.agg-image-preview-modal .ant-modal {
+  top: 0;
+  padding: 0;
+  margin: 0;
+}
+.agg-image-preview-modal .ant-modal-content {
+  background: transparent;
+  box-shadow: none;
+}
+.agg-image-preview-modal .ant-modal-body {
+  padding: 0;
+}
 .agg-image-lightbox {
   position: fixed;
   left: 0;
